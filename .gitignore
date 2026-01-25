@@ -1,0 +1,105 @@
+# =========================
+# Python / FastAPI Backend
+# =========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+.env
+*.env.local
+
+# Database (exclude if large)
+*.db
+*.db-journal
+*.sqlite3
+
+# Logs
+*.log
+uvicorn.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build
+dist/
+build/
+*.egg-info/
+
+# =========================
+# Flutter / Dart Frontend
+# =========================
+# Dart/Flutter generated
+.dart_tool/
+.packages
+build/
+*.g.dart
+*.freezed.dart
+
+# Flutter specific
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Runner.xcworkspace/
+
+# Android
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/**/GeneratedPluginRegistrant.*
+
+# Web
+web/.dart_tool/
+
+# Generated files
+*.g.dart
+*.freezed.dart
+pubspec.lock
+
+# =========================
+# Secrets & Credentials
+# =========================
+*.pem
+*.key
+credentials.json
+secrets.json
+.env
+.env.*
+
+# =========================
+# OS generated
+# =========================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# =========================
+# Temporary files
+# =========================
+*.tmp
+*.temp
+*.bak
+*~

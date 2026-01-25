@@ -1,0 +1,78 @@
+
+============================================================
+SALT KITCHEN API TEST SUITE (SQLite Backend)
+============================================================
+Base URL: http://127.0.0.1:8000
+Test User: newuser@example.com
+Started: 2025-12-18 17:28:19
+
+============================================================
+TESTING: Authentication Endpoints
+============================================================
+
+[PASS] | Login (/auth/login/json)
+  Data: {
+  "user_id": "d0c23f23-5845-4338-af22-19cc4a879fbe",
+  "token_type": "bearer",
+  "has_access_token": true,
+  "has_refresh_token": true
+}...
+
+============================================================
+TESTING: Inventory Endpoints
+============================================================
+
+[PASS] | Get Inventory (/inventory)
+  Data: {
+  "zones": [
+    "холодильник",
+    "шкаф"
+  ],
+  "total_products": 10
+}...
+
+[PASS] | Add Product (/inventory/add)
+  Data: {
+  "message": "Product тестовый продукт added successfully"
+}...
+
+============================================================
+TESTING: Buffer (New Purchases) Endpoints
+============================================================
+
+[PASS] | Get Buffer (/new_purchases/{user_id})
+  Data: {
+  "buffer_count": 0,
+  "items": []
+}...
+
+============================================================
+TESTING: Recipe Endpoints
+============================================================
+
+[PASS] | Recommend Recipes (/recipes/recommend)
+  Data: {
+  "recipe_count": 3,
+  "first_recipe": {
+    "id": "10004",
+    "title": "японский чизкейк с повидлом",
+    "category": "¬ыпечка",
+    "ingredients": [
+      {
+        "name": "сыр филадельфи€",
+   ...
+
+Recipe Analysis: японский чизкейк с повидлом
+  [+] Available ingredients: 8
+  [-] Missing ingredients: 5
+  Available: сыр филадельфи€, молоко, масло сливочное
+  Missing: сахар, мука, €йца
+
+============================================================
+TESTING: Move from Buffer to Inventory
+============================================================
+[!] Skipping: No products in buffer
+
+============================================================
+[OK] Test suite completed at 2025-12-18 17:28:19
+============================================================

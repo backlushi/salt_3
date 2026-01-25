@@ -1,0 +1,12 @@
+{
+  "bought_ingredients": [
+    {
+      "name": "чеснок",
+      "normalized_name": "чеснок",
+      "bought_grams": 100,
+      "bought_unit": "г",
+      "ingredient_uri_id": 60,
+      "foodon_uri": "http://purl.obolibrary.org/obo/FOODON_00001895"
+    }
+  ]
+}
