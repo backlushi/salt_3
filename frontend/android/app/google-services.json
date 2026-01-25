@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "586660204992",
+    "project_id": "salt-84ad9",
+    "storage_bucket": "salt-84ad9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:586660204992:android:08df57550a8d515fa43825",
+        "android_client_info": {
+          "package_name": "com.example.salt"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABvp6nCozm5q4lSWXpinTqAarU2zLTlqE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

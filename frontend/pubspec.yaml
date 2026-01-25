@@ -1,0 +1,56 @@
+name: salt_on_kitchen
+description: Соль на кухне - интуитивный помощник для готовки и управления кухней
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # FIXED: Added flutter_localizations for Russian locale support
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^2.5.1
+  dio: ^5.7.0
+  shared_preferences: ^2.3.0
+  go_router: ^16.1.0
+  image_picker: ^1.1.2
+  flutter_local_notifications: ^19.4.0
+  # FIXED: Заменяем тяжелый google_ml_kit на только text recognition
+  google_mlkit_text_recognition: ^0.13.1
+  cupertino_icons: ^1.0.8
+  flutter_dotenv: ^5.2.1
+  timezone: ^0.10.1
+  jwt_decoder: ^2.0.1
+  flutter_plugin_android_lifecycle: ^2.0.28
+  speech_to_text: ^7.3.0
+  permission_handler: ^11.0.1
+  uuid: ^4.0.0
+  # Firebase Analytics (lazy init - не блокирует запуск)
+  firebase_core: ^3.8.1
+  firebase_analytics: ^11.3.4
+  # URL launcher для редиректа в магазины
+  url_launcher: ^6.3.1
+  # Share - для отправки списка покупок в Telegram и другие мессенджеры
+  share_plus: ^10.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  http_mock_adapter: ^0.6.1
+  mocktail: ^1.0.4
+
+linter:
+  rules:
+    avoid_print: false
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/kitchen.png
+    - assets/kitchen_zones.json
+    - .env
