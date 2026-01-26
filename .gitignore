@@ -103,3 +103,35 @@ desktop.ini
 *.temp
 *.bak
 *~
+
+# Служебные скрипты (не для продакшена)
+add_missing_80_recipes.py
+analyze_*.py
+benchmark_*.py
+check_*.py
+export_*.py
+load_test_*.py
+mapping_*.py
+parse_*.py
+rebuild_*.py
+recipes_to_csv.py
+recreate_user.py
+add_indexes.py
+update_*.py
+
+# Тесты в корне (есть tests/)
+test_*.py
+test_*.json
+
+# Windows скрипты
+*.ps1
+*.bat
+
+# Временные данные
+*.csv
+recipe_units_*.json
+translation_cache.json
+
+# Бэкапы
+*.backup*
+

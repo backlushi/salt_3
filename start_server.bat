@@ -1,3 +1,0 @@
-@echo off
-echo Starting FastAPI server with host=0.0.0.0...
-python main.py
