@@ -135,3 +135,15 @@ translation_cache.json
 # Бэкапы
 *.backup*
 
+
+# Old tools
+core/oldtools/
+
+# Old docs
+README_old.md
+BACKEND_CHANGES.md
+DATABASE_SETUP.md
+FIXES_REQUIRED.md
+RESET_DATABASE.md
+UNIT_CONVERSION_ANALYSIS.md
+
