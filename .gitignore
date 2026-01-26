@@ -147,3 +147,15 @@ FIXES_REQUIRED.md
 RESET_DATABASE.md
 UNIT_CONVERSION_ANALYSIS.md
 
+
+# Personal notes
+own.md
+todo.md
+
+# Logs
+test_results.txt
+units_analysis_output.txt
+
+# Duplicate tests
+unit_test/
+
