@@ -43,9 +43,11 @@ import traceback
 BASE_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE_DIR))
 
-# Configure logging
+# Configure logging (INFO in production, DEBUG if DEBUG env var is set)
+import os
+_log_level = logging.DEBUG if os.getenv("DEBUG", "false").lower() == "true" else logging.INFO
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=_log_level,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler("uvicorn.log"),
@@ -85,20 +87,28 @@ consumption_service = ConsumptionService(product_repo, recipe_repo, notification
 product_service = ProductService(product_repo)
 purchase_service = PurchaseService(purchase_repo)
 user_service = UserService(user_repo)
-app = FastAPI(debug=True, lifespan=lifespan, docs_url=None, redoc_url=None)
+
+# Production mode: DEBUG from env, default False
+DEBUG_MODE = os.getenv("DEBUG", "false").lower() == "true"
+app = FastAPI(
+    debug=DEBUG_MODE,
+    lifespan=lifespan,
+    title="Salt Kitchen API",
+    version="2.0",
+    docs_url="/docs" if DEBUG_MODE else None,
+    redoc_url="/redoc" if DEBUG_MODE else None
+)
 
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request, exc):
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)  # exc_info=True → full stacktrace
-    traceback.print_exc()  # В консоль uvicorn
-    return JSONResponse(
-        status_code=500,
-        content={
-            "detail": str(exc),
-            "traceback": traceback.format_exc()
-        },
-    )
+    logger.error(f"Unhandled exception: {exc}", exc_info=True)
+    # В production не отправляем traceback клиенту (security)
+    content = {"detail": str(exc)}
+    if DEBUG_MODE:
+        traceback.print_exc()
+        content["traceback"] = traceback.format_exc()
+    return JSONResponse(status_code=500, content=content)
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request, exc):

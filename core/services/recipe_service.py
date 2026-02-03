@@ -56,17 +56,31 @@ def enrich_ingredient_display(ing_dict: dict) -> dict:
     """
     Добавляет display_quantity к словарю ингредиента.
 
+    ВАЖНО: Если есть original_value - используем его напрямую!
+    Это гарантирует точное отображение (2 зубчика, 3 ст.л.) без
+    погрешностей обратной конвертации.
+
     Args:
         ing_dict: Словарь ингредиента из model_dump()
 
     Returns:
         Словарь с добавленным display_quantity
     """
-    ing_dict['display_quantity'] = smart_display_quantity(
-        quantity_grams=ing_dict.get('quantity_grams', 0),
-        normalized_name=ing_dict.get('normalized_name', ''),
-        original_unit=ing_dict.get('unit')
-    )
+    original_value = ing_dict.get('original_value')
+    unit = ing_dict.get('unit', '')
+
+    # ПРИОРИТЕТ: используем original_value когда он есть
+    if original_value and str(original_value).strip():
+        # Форматируем: "2 зубчика", "3 ст.л.", "200 г"
+        ing_dict['display_quantity'] = f"{original_value} {unit}".strip()
+    else:
+        # Fallback на smart_display_quantity только если нет original_value
+        ing_dict['display_quantity'] = smart_display_quantity(
+            quantity_grams=ing_dict.get('quantity_grams', 0),
+            normalized_name=ing_dict.get('normalized_name', ''),
+            original_unit=unit
+        )
+
     return ing_dict
 
 class RecipeService:
@@ -133,6 +147,11 @@ class RecipeService:
         for r in fallback_list:
             try:
                 recipe_dict = r.model_dump() if hasattr(r, 'model_dump') else r.__dict__
+                # КРИТИЧНО: Добавляем display_quantity ко ВСЕМ ингредиентам
+                recipe_dict['ingredients'] = [
+                    enrich_ingredient_display(ing.model_dump() if hasattr(ing, 'model_dump') else ing.__dict__)
+                    for ing in r.ingredients
+                ]
                 recipe_dict['available'] = []
                 recipe_dict['partial_available'] = []
                 recipe_dict['missing'] = [enrich_ingredient_display(ing.model_dump() if hasattr(ing, 'model_dump') else ing.__dict__) for ing in r.ingredients]
@@ -503,16 +522,22 @@ class RecipeService:
             })
 
         scored_recipes.sort(key=lambda x: x["score"], reverse=True)
-        return [
-            r["recipe"].model_dump() | {
-                "available": r["available"],
-                "partial_available": r["partial_available"],
-                "missing": r["missing"],
-                "canCook": r["canCook"],
-                "canCookPartial": r["canCookPartial"]
-            }
-            for r in scored_recipes[:limit]
-        ]
+
+        results = []
+        for r in scored_recipes[:limit]:
+            recipe_dict = r["recipe"].model_dump()
+            # КРИТИЧНО: Добавляем display_quantity ко ВСЕМ ингредиентам
+            recipe_dict['ingredients'] = [
+                enrich_ingredient_display(ing.model_dump()) for ing in r["recipe"].ingredients
+            ]
+            recipe_dict['available'] = r["available"]
+            recipe_dict['partial_available'] = r["partial_available"]
+            recipe_dict['missing'] = r["missing"]
+            recipe_dict['canCook'] = r["canCook"]
+            recipe_dict['canCookPartial'] = r["canCookPartial"]
+            results.append(recipe_dict)
+
+        return results
 
     async def choose_dish_of_the_day(self, user_id: str, session: Session) -> Dict:
         """Выбрать блюдо дня (без fallback)"""
@@ -776,6 +801,13 @@ class RecipeService:
 
         # Шаг 5: Собрать полный результат
         result = recipe.model_dump()
+
+        # КРИТИЧНО: Добавляем display_quantity ко ВСЕМ ингредиентам для фронтенда
+        # Фронтенд показывает result['ingredients'], а не available/missing
+        result['ingredients'] = [
+            enrich_ingredient_display(ing.model_dump()) for ing in recipe.ingredients
+        ]
+
         result['available'] = available
         result['partial_available'] = partial_available
         result['missing'] = missing

@@ -129,8 +129,10 @@ test_*.json
 
 # Временные данные
 *.csv
-recipe_units_*.json
 translation_cache.json
+
+# KEEP: recipe_units_analysis_improved.json - нужен для unit_conversion.py
+# !recipe_units_analysis_improved.json
 
 # Бэкапы
 *.backup*
