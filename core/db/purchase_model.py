@@ -13,6 +13,8 @@ class Purchase(Base):
     name = Column(String, nullable=False)
     normalized_name = Column(String, nullable=False, index=True)
     quantity_grams = Column(Float, nullable=False)
+    original_quantity = Column(Float, nullable=True)  # Оригинальное количество до конвертации в граммы
+    conversion_factor = Column(Float, nullable=True)  # Грамм на единицу (для динамического display = quantity_grams / conversion_factor)
     unit = Column(String, nullable=True)  # "г", "шт", "мл" etc.
     foodon_uri = Column(String, default="не найдено")
     zone = Column(String, default="unassigned")

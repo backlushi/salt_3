@@ -7,6 +7,8 @@ class ProductBase(BaseModel):
     name: str
     normalized_name: str
     quantity_grams: float
+    original_quantity: Optional[float] = None  # Оригинальное количество до конвертации (e.g. 1 для "1 л")
+    conversion_factor: Optional[float] = None  # Грамм на единицу (e.g. 1030 для "л молоко", 50 для "шт яйца")
     unit: Optional[str] = "г"  # FIXED #6: Добавлено для match front Product.fromJson
     foodon_uri: Optional[str] = "не найдено"
     zone: Optional[str] = "unassigned"

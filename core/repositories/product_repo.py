@@ -214,47 +214,47 @@ class ProductRepository:
 
         merged_dict = {}
 
-        for p in db_products:
+        def _merge_product(p, is_purchase=False):
             foodon_uri = p.ingredient_uri.foodon_uri if p.ingredient_uri else "не найдено"
             key = (p.normalized_name, foodon_uri if foodon_uri != "не найдено" else None)
+            p_unit = p.unit or 'г'
+            p_orig_qty = getattr(p, 'original_quantity', None) or p.quantity_grams
+            p_cf = getattr(p, 'conversion_factor', None) or 1.0
+
             if key in merged_dict:
                 merged_dict[key]['quantity_grams'] += p.quantity_grams
+                if merged_dict[key]['unit'] == p_unit:
+                    # Одинаковые единицы — суммируем, conversion_factor остаётся
+                    merged_dict[key]['original_quantity'] = (merged_dict[key].get('original_quantity') or 0) + p_orig_qty
+                else:
+                    # Разные единицы — показываем в граммах
+                    merged_dict[key]['unit'] = 'г'
+                    merged_dict[key]['conversion_factor'] = 1.0
+                    merged_dict[key]['original_quantity'] = merged_dict[key]['quantity_grams']
             else:
+                ts = p.created_at if is_purchase else p.last_updated
                 merged_dict[key] = {
                     'id': p.id,
                     'name': p.name,
                     'normalized_name': p.normalized_name,
                     'quantity_grams': p.quantity_grams,
-                    'unit': p.unit or 'г',
+                    'original_quantity': p_orig_qty,
+                    'conversion_factor': p_cf,
+                    'unit': p_unit,
                     'foodon_uri': foodon_uri,
-                    'zone': p.zone or 'unassigned',  # ✅ FIX: Use real zone instead of 'merged'
+                    'zone': p.zone or 'unassigned',
                     'expiration_date': p.expiration_date,
                     'user_id': p.user_id,
-                    'last_updated': p.last_updated.isoformat() if p.last_updated else None,
+                    'last_updated': ts.isoformat() if ts else None,
                     'is_opened': p.is_opened,
                     'opened_at': p.opened_at.date() if p.opened_at else None
                 }
 
+        for p in db_products:
+            _merge_product(p, is_purchase=False)
+
         for p in db_purchases:
-            foodon_uri = p.ingredient_uri.foodon_uri if p.ingredient_uri else "не найдено"
-            key = (p.normalized_name, foodon_uri if foodon_uri != "не найдено" else None)
-            if key in merged_dict:
-                merged_dict[key]['quantity_grams'] += p.quantity_grams
-            else:
-                merged_dict[key] = {
-                    'id': p.id,
-                    'name': p.name,
-                    'normalized_name': p.normalized_name,
-                    'quantity_grams': p.quantity_grams,
-                    'unit': p.unit or 'г',
-                    'foodon_uri': foodon_uri,
-                    'zone': p.zone or 'unassigned',  # ✅ FIX: Use real zone instead of 'merged'
-                    'expiration_date': p.expiration_date,
-                    'user_id': p.user_id,
-                    'last_updated': p.created_at.isoformat() if p.created_at else None,
-                    'is_opened': p.is_opened,
-                    'opened_at': p.opened_at.date() if p.opened_at else None
-                }
+            _merge_product(p, is_purchase=True)
 
         products = []
         for data in merged_dict.values():
@@ -282,6 +282,8 @@ class ProductRepository:
             name=product.name,
             normalized_name=product.normalized_name,
             quantity_grams=product.quantity_grams,
+            original_quantity=product.original_quantity,
+            conversion_factor=product.conversion_factor,
             unit=product.unit,
             zone=product.zone,
             expiration_date=product.expiration_date,
@@ -383,6 +385,7 @@ class ProductRepository:
                 name=p.name,
                 normalized_name=p.normalized_name,
                 quantity_grams=p.quantity_grams,
+                unit=p.unit or "г",  # FIX: Return original unit from DB
                 foodon_uri=foodon_uri,
                 zone=p.zone,
                 expiration_date=p.expiration_date,
@@ -406,6 +409,7 @@ class ProductRepository:
             name=db_product.name,
             normalized_name=db_product.normalized_name,
             quantity_grams=db_product.quantity_grams,
+            unit=db_product.unit or "г",  # FIX: Return original unit from DB
             foodon_uri=foodon_uri,
             zone=db_product.zone,
             expiration_date=db_product.expiration_date,

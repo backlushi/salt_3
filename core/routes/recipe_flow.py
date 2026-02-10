@@ -78,6 +78,8 @@ class BoughtIngredient(BaseModel):
     ✅ UPDATED: Поддерживает оба варианта:
     - bought_grams (старый формат, для обратной совместимости)
     - bought_value (новый формат из begin_cook с умными единицами)
+
+    ✅ FIX: ingredient_uri_id теперь Optional - может быть null если URI не найден
     """
     name: str
     normalized_name: str
@@ -86,7 +88,7 @@ class BoughtIngredient(BaseModel):
     bought_unit: str = "г"
     # Поддержка нового формата (bought_value - то же самое, что bought_grams)
     bought_value: Optional[float] = None  # ✅ Алиас для bought_grams
-    ingredient_uri_id: int
+    ingredient_uri_id: Optional[int] = None  # ✅ FIX: Optional - может быть null!
     foodon_uri: str = ""
 
     def get_quantity(self) -> float:
@@ -531,11 +533,37 @@ async def confirm_buy(
 
             logger.info(f"[UNIT_CONVERSION] {item.name}: {quantity} {item.bought_unit} -> {bought_qty_grams}g")
 
-            # Ищем существующий продукт в инвентаре
-            existing_product = db.query(ProductDB).filter(
-                ProductDB.user_id == current_user.id,
-                ProductDB.ingredient_uri_id == item.ingredient_uri_id
-            ).first()
+            # ✅ FIX: Ищем существующий продукт с fallback стратегией (как в confirm_cooked)
+            existing_product = None
+
+            # 1. По ingredient_uri_id (если есть)
+            if item.ingredient_uri_id:
+                existing_product = db.query(ProductDB).filter(
+                    ProductDB.user_id == current_user.id,
+                    ProductDB.ingredient_uri_id == item.ingredient_uri_id
+                ).first()
+                if existing_product:
+                    logger.debug(f"[FOUND] {item.name} by ingredient_uri_id={item.ingredient_uri_id}")
+
+            # 2. По foodon_uri через JOIN (fallback)
+            if not existing_product and item.foodon_uri and item.foodon_uri != "не найдено":
+                existing_product = db.query(ProductDB).join(
+                    IngredientUri, ProductDB.ingredient_uri_id == IngredientUri.id
+                ).filter(
+                    ProductDB.user_id == current_user.id,
+                    IngredientUri.foodon_uri == item.foodon_uri
+                ).first()
+                if existing_product:
+                    logger.debug(f"[FOUND] {item.name} by foodon_uri={item.foodon_uri}")
+
+            # 3. По normalized_name (последний fallback)
+            if not existing_product and item.normalized_name:
+                existing_product = db.query(ProductDB).filter(
+                    ProductDB.user_id == current_user.id,
+                    ProductDB.normalized_name == item.normalized_name
+                ).first()
+                if existing_product:
+                    logger.debug(f"[FOUND] {item.name} by normalized_name={item.normalized_name}")
 
             if existing_product:
                 # ✅ СУММИРУЕМ с существующим (не заменяем!)
@@ -543,10 +571,21 @@ async def confirm_buy(
                 existing_product.last_updated = datetime.utcnow()
                 logger.info(f"[UPDATE] {item.name}: added {bought_qty_grams}г to existing (new total: {existing_product.quantity_grams}г)")
             else:
+                # ✅ FIX: Если ingredient_uri_id = None, пытаемся найти по normalized_name
+                final_uri_id = item.ingredient_uri_id
+                if not final_uri_id and item.normalized_name:
+                    # Ищем IngredientUri по normalized_name
+                    uri_record = db.query(IngredientUri).filter(
+                        IngredientUri.normalized_name == item.normalized_name.lower()
+                    ).first()
+                    if uri_record:
+                        final_uri_id = uri_record.id
+                        logger.debug(f"[URI_FOUND] {item.name} -> ingredient_uri_id={final_uri_id}")
+
                 # ✅ Создаём новый продукт
                 new_product = ProductDB(
                     id=str(uuid4()),
-                    ingredient_uri_id=item.ingredient_uri_id,
+                    ingredient_uri_id=final_uri_id,  # Может быть None или найденный ID
                     name=item.name,
                     normalized_name=item.normalized_name,
                     quantity_grams=bought_qty_grams,
@@ -559,7 +598,7 @@ async def confirm_buy(
                     # ✅ FIXED: Удалён foodon_uri (нет такого поля в Product, URI доступен через ingredient_uri связь)
                 )
                 db.add(new_product)
-                logger.info(f"[ADD] {item.name}: added {bought_qty_grams}г to inventory")
+                logger.info(f"[ADD] {item.name}: added {bought_qty_grams}г to inventory (uri_id={final_uri_id})")
 
             added_count += 1
 

@@ -9,6 +9,28 @@ import 'package:salt_on_kitchen/presentation/screens/recipes_screen.dart'; // FI
 import 'package:url_launcher/url_launcher.dart'; // FIXED: Import для редиректа в магазин
 import 'dart:async';
 
+/// Унифицированная карта единиц измерения
+/// Ключ - короткий код для хранения, Значение - полное название для отображения
+const Map<String, String> unitMap = {
+  'г': 'Граммы',
+  'кг': 'Килограммы',
+  'мл': 'Миллилитры',
+  'л': 'Литры',
+  'шт': 'Штуки',
+  'банка': 'Банка',
+  'пачка': 'Пачка',
+  'пучок': 'Пучок',
+  'зубчик': 'Зубчик',
+  'головка': 'Головка чеснока',
+  'веточка': 'Веточка',
+  'упаковка': 'Упаковка',
+  'ст.л.': 'Столовая ложка',
+  'ч.л.': 'Чайная ложка',
+  'щепотка': 'Щепотка',
+  'по вкусу': 'По вкусу',
+  'стакан': 'Стакан',
+};
+
 final recipeDetailProvider = FutureProvider.family<Recipe, String>((ref, recipeId) async {
   final apiService = ref.read(apiServiceProvider);
   return await apiService.fetchRecipe(recipeId);
@@ -173,133 +195,358 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     }
   }
 
-  /// ✅ FIXED: Modal for confirming bought ingredients with input fields
-  /// FIX: Dispose controllers AFTER dialog closes to prevent "used after being disposed" error
+  /// Современный модал подтверждения покупки с Material 3
   Future<List<Map<String, dynamic>>?> _showBoughtIngredientsModal(
     List<Map<String, dynamic>> ingredientsToFill,
     List<Map<String, dynamic>> missing,
     String hint,
   ) async {
     final controllers = <String, TextEditingController>{};
-    final unitControllers = <String, TextEditingController>{};
+    final selectedUnits = <String, String>{};
 
-    // Initialize controllers for each ingredient
     for (final ing in ingredientsToFill) {
       final name = ing['name'] as String;
-      controllers[name] = TextEditingController(text: (ing['needed_grams'] ?? '').toString());
-      unitControllers[name] = TextEditingController(text: ing['unit'] ?? 'г');
+      final quantity = ing['bought_value'] ?? ing['shortage_grams'] ?? ing['needed_grams'] ?? 0;
+      controllers[name] = TextEditingController(text: quantity.toString());
+      final unit = ing['bought_unit'] ?? ing['unit'] ?? 'г';
+      selectedUnits[name] = unit;
     }
 
-    // ✅ FIX: Show dialog and dispose controllers AFTER it closes
-    final result = await showDialog<List<Map<String, dynamic>>>(
+    final result = await showModalBottomSheet<List<Map<String, dynamic>>>(
       context: context,
-      barrierDismissible: false,  // ✅ Prevent accidental dismiss
-      builder: (context) => AlertDialog(
-        title: const Text('Купили нужные продукты?'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (hint.isNotEmpty) ...[
-                Text(hint, style: const TextStyle(fontSize: 14, color: Colors.blue)),
-                const SizedBox(height: 12),
-              ],
-              const Text('Введите количество купленных продуктов:', style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              ...ingredientsToFill.map((ing) {
-                final name = ing['name'] as String;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) {
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Handle bar
+                Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+
+                // Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+                  child: Row(
                     children: [
-                      Text(name, style: const TextStyle(fontWeight: FontWeight.w500)),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: TextField(
-                              controller: controllers[name],
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Граммы',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.green[50],
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(Icons.shopping_bag, color: Colors.green[700], size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Подтверждение покупки',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextField(
-                              controller: unitControllers[name],
-                              decoration: const InputDecoration(
-                                labelText: 'Ед.',
-                                border: OutlineInputBorder(),
-                                isDense: true,
-                              ),
+                            Text(
+                              '${ingredientsToFill.length} продуктов',
+                              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context, null),
                       ),
                     ],
                   ),
-                );
-              }),
-              const SizedBox(height: 16),
-              const Text(
-                'Поддержка: ручной ввод / OCR чека / голос / PDF',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              // ✅ FIX: Just close, dispose happens below
-              Navigator.pop(context, null);
-            },
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () {
-              // ✅ FIX: Save values BEFORE closing
-              final confirmedIngredients = <Map<String, dynamic>>[];
-              for (final ing in ingredientsToFill) {
-                final name = ing['name'] as String;
-                final grams = double.tryParse(controllers[name]?.text ?? '') ?? 0;
-                final unit = unitControllers[name]?.text ?? 'г';
-                confirmedIngredients.add({
-                  'name': name,
-                  'normalized_name': ing['normalized_name'] ?? name,
-                  'ingredient_uri_id': ing['ingredient_uri_id'],
-                  'bought_grams': grams,
-                  'bought_unit': unit,
-                });
-              }
-              // ✅ FIX: Close dialog with data
-              Navigator.pop(context, confirmedIngredients);
-            },
-            child: const Text('Подтвердить'),
-          ),
-        ],
+                ),
+
+                // Hint
+                if (hint.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.blue[50],
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.blue[100]!),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: Colors.blue[700], size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(hint, style: TextStyle(fontSize: 13, color: Colors.blue[800])),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                const Divider(height: 1),
+
+                // Subtitle
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_note, size: 18, color: Colors.grey[600]),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Укажите количество купленных продуктов',
+                        style: TextStyle(fontSize: 13, color: Colors.grey[600], fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Ingredients list
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    itemCount: ingredientsToFill.length,
+                    itemBuilder: (context, index) {
+                      final ing = ingredientsToFill[index];
+                      final name = ing['name'] as String;
+                      final shortageDisplay = ing['shortage_display'] ?? '';
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.grey[200]!),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange[100],
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(Icons.shopping_basket, color: Colors.orange[700], size: 18),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                                      if (shortageDisplay.isNotEmpty)
+                                        Container(
+                                          margin: const EdgeInsets.only(top: 4),
+                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: Colors.red[100],
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'Не хватает: $shortageDisplay',
+                                            style: TextStyle(fontSize: 11, color: Colors.red[700]),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: TextField(
+                                    controller: controllers[name],
+                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                    decoration: InputDecoration(
+                                      labelText: 'Количество',
+                                      labelStyle: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.grey[300]!),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.grey[300]!),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                        borderSide: BorderSide(color: Colors.green[400]!, width: 2),
+                                      ),
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    ),
+                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 2,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: Colors.grey[300]!),
+                                    ),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        value: selectedUnits[name],
+                                        isExpanded: true,
+                                        icon: Icon(Icons.keyboard_arrow_down, color: Colors.grey[600]),
+                                        items: unitMap.keys.map((key) => DropdownMenuItem(
+                                          value: key,
+                                          child: Text(key, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+                                        )).toList(),
+                                        onChanged: (value) {
+                                          if (value != null) {
+                                            setModalState(() => selectedUnits[name] = value);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                // Input hints
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildHintChip(Icons.edit, 'Ручной'),
+                      const SizedBox(width: 8),
+                      _buildHintChip(Icons.document_scanner, 'Чек'),
+                      const SizedBox(width: 8),
+                      _buildHintChip(Icons.mic, 'Голос'),
+                    ],
+                  ),
+                ),
+
+                // Action buttons
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color.fromRGBO(0, 0, 0, 0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(context, null),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            side: BorderSide(color: Colors.grey[400]!),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          child: const Text('Отмена'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            final confirmedIngredients = <Map<String, dynamic>>[];
+                            for (final ing in ingredientsToFill) {
+                              final name = ing['name'] as String;
+                              final grams = double.tryParse(controllers[name]?.text ?? '') ?? 0;
+                              final unit = selectedUnits[name] ?? 'г';
+                              confirmedIngredients.add({
+                                'name': name,
+                                'normalized_name': ing['normalized_name'] ?? name,
+                                'ingredient_uri_id': ing['ingredient_uri_id'],
+                                'foodon_uri': ing['foodon_uri'] ?? '',
+                                'bought_grams': grams,
+                                'bought_unit': unit,
+                              });
+                            }
+                            Navigator.pop(context, confirmedIngredients);
+                          },
+                          icon: const Icon(Icons.check_circle_outline, size: 18),
+                          label: const Text('Подтвердить'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.green[600],
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
 
-    // ✅ FIX: Dispose controllers AFTER dialog fully closes using postFrameCallback
-    // This ensures the dialog is completely removed from widget tree before disposing
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final c in controllers.values) {
-        c.dispose();
-      }
-      for (final c in unitControllers.values) {
         c.dispose();
       }
     });
 
     return result;
+  }
+
+  Widget _buildHintChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.grey[100],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey[300]!),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.grey[600]),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[600])),
+        ],
+      ),
+    );
   }
 
   /// Диалог для ввода недостающих ингредиентов
@@ -343,209 +590,317 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     );
   }
 
-  /// FIXED: Показать диалог со списком покупок и создать список через API
+  /// Получить отображаемое количество ингредиента
+  String _getIngredientDisplay(Map<String, dynamic> ing) {
+    // Приоритет: original_value -> shortage_display -> quantity_grams
+    final originalValue = ing['original_value'];
+    if (originalValue != null && originalValue.toString().isNotEmpty) {
+      return originalValue.toString();
+    }
+
+    final shortageDisplay = ing['shortage_display'];
+    if (shortageDisplay != null && shortageDisplay.toString().isNotEmpty) {
+      return shortageDisplay.toString();
+    }
+
+    final quantityGrams = ing['quantity_grams'];
+    final unit = ing['unit'] ?? 'г';
+    if (quantityGrams != null) {
+      final qty = (quantityGrams is num) ? quantityGrams : double.tryParse(quantityGrams.toString()) ?? 0;
+      if (qty >= 1000 && (unit == 'г' || unit == 'мл')) {
+        return '${(qty / 1000).toStringAsFixed(1)} ${unit == 'г' ? 'кг' : 'л'}';
+      }
+      return '${qty.toStringAsFixed(0)} $unit';
+    }
+
+    return '';
+  }
+
+  /// REDESIGNED: Современный диалог списка покупок с Material 3
   Future<void> _showShoppingListDialog(Recipe recipe) async {
-    await showDialog(
+    await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (context) => Consumer(
         builder: (context, ref, _) {
           final questionnaireState = ref.watch(questionnaireProvider);
           final favoriteStore = questionnaireState.favoriteStore;
 
-          return AlertDialog(
-            title: const Text('Список покупок'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Нужно докупить:'),
-                  const SizedBox(height: 12),
-                  ...recipe.missingIngredients.map((ing) => Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• ${ing['name']} - ${ing['quantity'] ?? ing['amount'] ?? ''} ${ing['unit'] ?? 'г'}',
-                      style: const TextStyle(fontSize: 15),
-                    ),
-                  )),
-                ],
-              ),
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
             ),
-            actions: [
-              // FIXED: Кнопка "Пропустить"
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Пропустить'),
-              ),
-
-              // FIXED: Кнопка "В магазин" - редирект в магазин пользователя
-              if (favoriteStore != null && favoriteStore.isNotEmpty)
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final navigator = Navigator.of(context);
-                    final messenger = ScaffoldMessenger.of(context);
-
-                    try {
-                      final apiService = ref.read(apiServiceProvider);
-
-                      // FIXED: Создаем список покупок в системе
-                      await apiService.createShoppingList(widget.recipeId);
-
-                      // Analytics: log order placed event
-                      final analytics = ref.read(analyticsServiceProvider);
-                      await analytics.logOrderPlaced(widget.recipeId, recipe.missingIngredients.length);
-
-                      // FIXED: Формируем список продуктов для поиска
-                      final ingredients = recipe.missingIngredients
-                          .map((ing) => ing['name'] as String? ?? '')
-                          .where((name) => name.isNotEmpty)
-                          .join(', ');
-
-                      // FIXED: Формируем URL магазина с поисковым запросом
-                      String storeUrl = favoriteStore;
-                      if (!storeUrl.startsWith('http://') && !storeUrl.startsWith('https://')) {
-                        storeUrl = 'https://$storeUrl';
-                      }
-
-                      // FIXED: Добавляем параметры поиска для популярных магазинов
-                      final uri = Uri.parse(storeUrl);
-                      final searchQuery = ingredients;
-
-                      Uri finalUri;
-                      if (uri.host.contains('ozon.ru')) {
-                        finalUri = uri.replace(queryParameters: {'text': searchQuery});
-                      } else if (uri.host.contains('yandex.ru') || uri.host.contains('market.yandex.ru')) {
-                        finalUri = uri.replace(path: '/search', queryParameters: {'text': searchQuery});
-                      } else if (uri.host.contains('sbermarket.ru') || uri.host.contains('perekrestok.ru')) {
-                        finalUri = uri.replace(queryParameters: {'q': searchQuery});
-                      } else {
-                        // Для неизвестных магазинов просто открываем главную страницу
-                        finalUri = uri;
-                      }
-
-                      // FIXED: Редирект в магазин
-                      if (await canLaunchUrl(finalUri)) {
-                        await launchUrl(finalUri, mode: LaunchMode.externalApplication);
-                        navigator.pop();
-
-                        if (mounted) {
-                          messenger.showSnackBar(
-                            const SnackBar(content: Text('Список покупок создан! Открываем магазин...')),
-                          );
-                        }
-                      } else {
-                        if (mounted) {
-                          messenger.showSnackBar(
-                            SnackBar(content: Text('Не удалось открыть магазин: $storeUrl'), backgroundColor: Colors.orange),
-                          );
-                        }
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        messenger.showSnackBar(
-                          SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
-                        );
-                      }
-                    }
-                  },
-                  icon: const Icon(Icons.store),
-                  label: const Text('В магазин'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.teal,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Handle bar
+                Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
 
-              // FIXED: Кнопка "Заказать" - создание списка без редиректа
-              FilledButton.icon(
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  final messenger = ScaffoldMessenger.of(context);
-                  navigator.pop();
-                  try {
-                    // FIXED: POST /create_shopping_list
-                    final apiService = ref.read(apiServiceProvider);
-                    await apiService.createShoppingList(widget.recipeId);
-
-                    // Analytics: log order placed
-                    final analytics = ref.read(analyticsServiceProvider);
-                    await analytics.logOrderPlaced(widget.recipeId, recipe.missingIngredients.length);
-
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        const SnackBar(content: Text('Список покупок создан!')),
-                      );
-                    }
-                  } catch (e) {
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Ошибка создания списка: $e'), backgroundColor: Colors.red),
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.shopping_bag),
-                label: const Text('Заказать'),
-              ),
-
-              // Кнопка "Поделиться" - создать список и отправить в Telegram
-              OutlinedButton.icon(
-                onPressed: () async {
-                  final navigator = Navigator.of(context);
-                  final messenger = ScaffoldMessenger.of(context);
-
-                  try {
-                    // Создаем список покупок в системе
-                    final apiService = ref.read(apiServiceProvider);
-                    await apiService.createShoppingList(widget.recipeId);
-
-                    // Analytics: log order placed (share)
-                    final analytics = ref.read(analyticsServiceProvider);
-                    await analytics.logOrderPlaced(widget.recipeId, recipe.missingIngredients.length);
-
-                    // Формируем текст для отправки
-                    final buffer = StringBuffer();
-                    buffer.writeln('🛒 Список покупок');
-                    buffer.writeln('📌 ${recipe.title}:');
-                    buffer.writeln('');
-
-                    for (final ing in recipe.missingIngredients) {
-                      final name = ing['name'] ?? '';
-                      final quantity = ing['quantity'] ?? ing['amount'] ?? '';
-                      final unit = ing['unit'] ?? 'г';
-                      buffer.writeln('  • $name — $quantity $unit');
-                    }
-
-                    buffer.writeln('');
-                    buffer.writeln('📱 Отправлено из Salt App');
-
-                    navigator.pop();
-
-                    // Отправляем через системный интерфейс (Telegram и т.д.)
-                    await Share.share(
-                      buffer.toString(),
-                      subject: 'Список покупок: ${recipe.title}',
-                    );
-
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        const SnackBar(content: Text('Список добавлен и готов к отправке!')),
-                      );
-                    }
-                  } catch (e) {
-                    if (mounted) {
-                      messenger.showSnackBar(
-                        SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
-                      );
-                    }
-                  }
-                },
-                icon: const Icon(Icons.share),
-                label: const Text('Поделиться'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.blue,
+                // Header
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.red[50],
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(Icons.shopping_cart, color: Colors.red[700], size: 24),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Нужно докупить',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              '${recipe.missingIngredients.length} продуктов',
+                              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+
+                const Divider(height: 1),
+
+                // Ingredients list
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    itemCount: recipe.missingIngredients.length,
+                    itemBuilder: (context, index) {
+                      final ing = recipe.missingIngredients[index];
+                      final name = ing['name'] ?? 'Продукт';
+                      final displayQty = _getIngredientDisplay(ing);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.grey[200]!),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: Colors.red[400],
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                name,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.red[100],
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                displayQty.isEmpty ? 'нет' : displayQty,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.red[700],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                // Action buttons
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color.fromRGBO(0, 0, 0, 0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      // Main action - Сохранить в список
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () async {
+                            final navigator = Navigator.of(context);
+                            final messenger = ScaffoldMessenger.of(context);
+                            try {
+                              final apiService = ref.read(apiServiceProvider);
+                              await apiService.createShoppingList(widget.recipeId);
+                              final analytics = ref.read(analyticsServiceProvider);
+                              await analytics.logOrderPlaced(widget.recipeId, recipe.missingIngredients.length);
+                              navigator.pop();
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Row(
+                                      children: [
+                                        Icon(Icons.check_circle, color: Colors.white),
+                                        SizedBox(width: 8),
+                                        Text('Список покупок создан!'),
+                                      ],
+                                    ),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
+                                );
+                              }
+                            }
+                          },
+                          icon: const Icon(Icons.add_shopping_cart),
+                          label: const Text('Сохранить в список покупок'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.teal,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Secondary actions
+                      Row(
+                        children: [
+                          // Share button
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final navigator = Navigator.of(context);
+                                try {
+                                  final apiService = ref.read(apiServiceProvider);
+                                  await apiService.createShoppingList(widget.recipeId);
+
+                                  final buffer = StringBuffer();
+                                  buffer.writeln('🛒 Список покупок');
+                                  buffer.writeln('📌 ${recipe.title}');
+                                  buffer.writeln('');
+                                  for (final ing in recipe.missingIngredients) {
+                                    final name = ing['name'] ?? '';
+                                    final qty = _getIngredientDisplay(ing);
+                                    buffer.writeln('  • $name — $qty');
+                                  }
+                                  buffer.writeln('');
+                                  buffer.writeln('📱 Salt App');
+
+                                  navigator.pop();
+                                  await Share.share(buffer.toString(), subject: 'Список покупок: ${recipe.title}');
+                                } catch (e) {
+                                  // ignore
+                                }
+                              },
+                              icon: const Icon(Icons.share, size: 18),
+                              label: const Text('Поделиться'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+
+                          // Store button
+                          if (favoriteStore != null && favoriteStore.isNotEmpty)
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  final navigator = Navigator.of(context);
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    final apiService = ref.read(apiServiceProvider);
+                                    await apiService.createShoppingList(widget.recipeId);
+
+                                    String storeUrl = favoriteStore;
+                                    if (!storeUrl.startsWith('http')) storeUrl = 'https://$storeUrl';
+
+                                    final uri = Uri.parse(storeUrl);
+                                    final ingredients = recipe.missingIngredients
+                                        .map((ing) => ing['name'] as String? ?? '')
+                                        .where((n) => n.isNotEmpty)
+                                        .join(', ');
+
+                                    Uri finalUri = uri;
+                                    if (uri.host.contains('ozon.ru')) {
+                                      finalUri = uri.replace(queryParameters: {'text': ingredients});
+                                    } else if (uri.host.contains('yandex.ru')) {
+                                      finalUri = uri.replace(path: '/search', queryParameters: {'text': ingredients});
+                                    }
+
+                                    if (await canLaunchUrl(finalUri)) {
+                                      await launchUrl(finalUri, mode: LaunchMode.externalApplication);
+                                      navigator.pop();
+                                    }
+                                  } catch (e) {
+                                    if (mounted) {
+                                      messenger.showSnackBar(
+                                        SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(Icons.store, size: 18),
+                                label: const Text('В магазин'),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),

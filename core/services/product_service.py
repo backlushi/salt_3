@@ -91,7 +91,15 @@ class ProductService:
                 logger.warning(f"Invalid quantity for {item['name']}: {item['quantity']} {item['unit']}")
                 raise HTTPException(status_code=400, detail="Quantity must be positive")
 
-            logger.debug(f"[UNIT_CONVERSION] {item['name']}: {item['quantity']} {item['unit']} → {quantity_grams}г")
+            # Вычисляем conversion_factor: сколько грамм в одной единице
+            # display_quantity = quantity_grams / conversion_factor (всегда динамически)
+            input_quantity = item.get("quantity", 0)
+            if input_quantity and input_quantity > 0:
+                cf = quantity_grams / input_quantity
+            else:
+                cf = 1.0
+
+            logger.debug(f"[UNIT_CONVERSION] {item['name']}: {item['quantity']} {item['unit']} → {quantity_grams}г (cf={cf})")
 
             expiration_date = None
             if item.get("expiration_date"):
@@ -116,6 +124,8 @@ class ProductService:
                 name=item["name"],
                 normalized_name=normalized,
                 quantity_grams=quantity_grams,
+                original_quantity=input_quantity,  # Оригинальное количество до конвертации
+                conversion_factor=cf,  # Грамм на единицу (для динамического display)
                 unit=item.get("unit", "г"),  # Сохраняем оригинальную единицу измерения
                 foodon_uri=foodon_uri,
                 zone=zone,
