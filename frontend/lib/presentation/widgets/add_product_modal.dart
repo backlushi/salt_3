@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import 'package:dio/dio.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:salt_on_kitchen/core/models/product_model.dart';
 import 'package:salt_on_kitchen/core/providers/dio_provider.dart';
 import 'package:salt_on_kitchen/presentation/widgets/voice_input_widget.dart';
@@ -276,16 +277,18 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
 
   @override
   Widget build(BuildContext context) {
+    final shadTheme = ShadTheme.of(context);
+
     return Container(
       padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        top: 16,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        left: 20,
+        right: 20,
+        top: 8,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: shadTheme.colorScheme.background,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SingleChildScrollView(
         child: Form(
@@ -294,17 +297,43 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Drag handle
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: shadTheme.colorScheme.muted,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+
               // Header
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Добавить продукт',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: shadTheme.colorScheme.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.add_shopping_cart, color: shadTheme.colorScheme.primary, size: 22),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Добавить продукт', style: shadTheme.textTheme.h4),
+                        Text('Вручную, голосом или камерой', style: shadTheme.textTheme.muted),
+                      ],
+                    ),
+                  ),
+                  ShadButton.ghost(
                     onPressed: () => Navigator.of(context).pop(),
+                    child: Icon(Icons.close, size: 20, color: shadTheme.colorScheme.mutedForeground),
                   ),
                 ],
               ),
@@ -312,44 +341,66 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
 
               // Input method buttons
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  OutlinedButton.icon(
-                    onPressed: () => _showOcrScanner(),
-                    icon: const Icon(Icons.camera_alt),
-                    label: const Text('Камера'),
+                  Expanded(
+                    child: ShadButton.outline(
+                      onPressed: () => _showOcrScanner(),
+                      leading: const Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: Icon(Icons.camera_alt, size: 18),
+                      ),
+                      child: const Text('Камера'),
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () => _showVoiceInput(),
-                    icon: const Icon(Icons.mic),
-                    label: const Text('Голос'),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ShadButton.outline(
+                      onPressed: () => _showVoiceInput(),
+                      leading: const Padding(
+                        padding: EdgeInsets.only(right: 6),
+                        child: Icon(Icons.mic, size: 18),
+                      ),
+                      child: const Text('Голос'),
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 16),
 
-              const Divider(),
-              const SizedBox(height: 8),
+              Divider(color: shadTheme.colorScheme.border),
+              const SizedBox(height: 12),
 
               // Product name with autocomplete
+              Text('Название', style: shadTheme.textTheme.small.copyWith(fontWeight: FontWeight.w500)),
+              const SizedBox(height: 6),
               TextFormField(
                 controller: _nameController,
                 decoration: InputDecoration(
-                  labelText: 'Название продукта',
                   hintText: 'Начните вводить...',
-                  prefixIcon: const Icon(Icons.shopping_basket),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  hintStyle: TextStyle(color: shadTheme.colorScheme.mutedForeground),
+                  prefixIcon: Icon(Icons.shopping_basket, size: 20, color: shadTheme.colorScheme.mutedForeground),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: shadTheme.colorScheme.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: shadTheme.colorScheme.primary, width: 2),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   suffixIcon: _isLoadingSuggestions
-                      ? const Padding(
-                          padding: EdgeInsets.all(12.0),
+                      ? Padding(
+                          padding: const EdgeInsets.all(12.0),
                           child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: shadTheme.colorScheme.primary),
                           ),
                         )
                       : null,
                 ),
+                style: TextStyle(fontSize: 15, color: shadTheme.colorScheme.foreground),
                 onChanged: _onNameChanged,
                 onTap: () => setState(() => _showSuggestions = true),
                 onEditingComplete: () {
@@ -359,28 +410,41 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
                 validator: (value) =>
                     value == null || value.trim().isEmpty ? 'Введите название' : null,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
 
               // Autocomplete dropdown
               if (_showSuggestions && _suggestions.isNotEmpty)
                 Container(
-                  constraints: const BoxConstraints(maxHeight: 200),
+                  constraints: const BoxConstraints(maxHeight: 180),
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey[300]!),
-                    borderRadius: BorderRadius.circular(12),
+                    color: shadTheme.colorScheme.background,
+                    border: Border.all(color: shadTheme.colorScheme.border),
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 8,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
                   child: ListView.builder(
                     shrinkWrap: true,
+                    padding: EdgeInsets.zero,
                     itemCount: _suggestions.length,
                     itemBuilder: (context, index) {
                       final suggestion = _suggestions[index];
                       return ListTile(
-                        title: Text(suggestion['name'] as String? ?? ''),
-                        subtitle: Text(
-                          '${suggestion['label'] ?? ''} (${suggestion['similarity']}% совпадение)',
-                          style: TextStyle(fontSize: 12, color: Colors.grey[600]),
+                        dense: true,
+                        title: Text(
+                          suggestion['name'] as String? ?? '',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: shadTheme.colorScheme.foreground),
                         ),
-                        leading: const Icon(Icons.lightbulb_outline, color: Colors.amber),
+                        subtitle: Text(
+                          '${suggestion['label'] ?? ''} (${suggestion['similarity']}%)',
+                          style: TextStyle(fontSize: 11, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                        leading: Icon(Icons.lightbulb_outline, color: Colors.amber, size: 20),
                         onTap: () {
                           setState(() {
                             _nameController.text = suggestion['name'] as String? ?? '';
@@ -392,9 +456,11 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
                     },
                   ),
                 ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               // Quantity and unit
+              Text('Количество', style: shadTheme.textTheme.small.copyWith(fontWeight: FontWeight.w500)),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
@@ -402,10 +468,21 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
                     child: TextFormField(
                       controller: _quantityController,
                       decoration: InputDecoration(
-                        labelText: 'Количество',
-                        prefixIcon: const Icon(Icons.scale),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        hintText: '0',
+                        hintStyle: TextStyle(color: shadTheme.colorScheme.mutedForeground),
+                        prefixIcon: Icon(Icons.scale, size: 20, color: shadTheme.colorScheme.mutedForeground),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: shadTheme.colorScheme.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: shadTheme.colorScheme.primary, width: 2),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                       ),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: shadTheme.colorScheme.foreground),
                       keyboardType: TextInputType.number,
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
@@ -418,14 +495,19 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
                       },
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: DropdownButtonFormField<String>(
                       value: _unit,
                       decoration: InputDecoration(
-                        labelText: 'Единица',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: BorderSide(color: shadTheme.colorScheme.border),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                       ),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: shadTheme.colorScheme.foreground),
                       items: _units
                           .map((u) => DropdownMenuItem(value: u, child: Text(u)))
                           .toList(),
@@ -434,95 +516,117 @@ class _AddProductModalState extends ConsumerState<AddProductModal> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               // Expiration date
-              ListTile(
-                leading: const Icon(Icons.event),
-                title: Text(
-                  _expirationDate == null
-                      ? 'Срок годности (опционально)'
-                      : 'Годен до: ${_expirationDate!.toLocal().toString().split(' ')[0]}',
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: shadTheme.colorScheme.border),
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                trailing: _expirationDate != null
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => setState(() => _expirationDate = null),
-                      )
-                    : null,
-                onTap: () async {
-                  final date = await showDatePicker(
-                    context: context,
-                    initialDate: DateTime.now().add(const Duration(days: 7)),
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 365)),
-                  );
-                  if (date != null && mounted) {
-                    setState(() => _expirationDate = date);
-                  }
-                },
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: Colors.grey[300]!),
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Zone section (collapsible)
-              ExpansionTile(
-                leading: const Icon(Icons.location_on),
-                title: const Text('Зона хранения'),
-                subtitle: Text(Product.zoneLabel(_zone)),
-                initiallyExpanded: _showZoneSection,
-                onExpansionChanged: (expanded) => setState(() => _showZoneSection = expanded),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: Column(
-                      children: [
-                        RadioListTile<StorageZone>(
-                          title: const Text('Холодильник'),
-                          value: StorageZone.fridge,
-                          groupValue: _zone,
-                          onChanged: (value) => setState(() => _zone = value!),
-                        ),
-                        RadioListTile<StorageZone>(
-                          title: const Text('Верхний шкаф'),
-                          value: StorageZone.upperCabinet,
-                          groupValue: _zone,
-                          onChanged: (value) => setState(() => _zone = value!),
-                        ),
-                        RadioListTile<StorageZone>(
-                          title: const Text('Нижний шкаф'),
-                          value: StorageZone.lowerCabinet,
-                          groupValue: _zone,
-                          onChanged: (value) => setState(() => _zone = value!),
-                        ),
-                        RadioListTile<StorageZone>(
-                          title: const Text('Стол'),
-                          value: StorageZone.table,
-                          groupValue: _zone,
-                          onChanged: (value) => setState(() => _zone = value!),
-                        ),
-                      ],
+                child: ListTile(
+                  dense: true,
+                  leading: Icon(Icons.event, size: 20, color: shadTheme.colorScheme.mutedForeground),
+                  title: Text(
+                    _expirationDate == null
+                        ? 'Срок годности (опционально)'
+                        : 'Годен до: ${_expirationDate!.toLocal().toString().split(' ')[0]}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: _expirationDate == null ? shadTheme.colorScheme.mutedForeground : shadTheme.colorScheme.foreground,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                ],
+                  trailing: _expirationDate != null
+                      ? IconButton(
+                          icon: Icon(Icons.clear, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                          onPressed: () => setState(() => _expirationDate = null),
+                        )
+                      : Icon(Icons.chevron_right, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                  onTap: () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: DateTime.now().add(const Duration(days: 7)),
+                      firstDate: DateTime.now(),
+                      lastDate: DateTime.now().add(const Duration(days: 365)),
+                    );
+                    if (date != null && mounted) {
+                      setState(() => _expirationDate = date);
+                    }
+                  },
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
+
+              // Zone section (collapsible)
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: shadTheme.colorScheme.border),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: ExpansionTile(
+                  leading: Icon(Icons.location_on, size: 20, color: shadTheme.colorScheme.mutedForeground),
+                  title: Text('Зона хранения', style: TextStyle(fontSize: 14, color: shadTheme.colorScheme.foreground)),
+                  subtitle: Text(Product.zoneLabel(_zone), style: TextStyle(fontSize: 12, color: shadTheme.colorScheme.mutedForeground)),
+                  initiallyExpanded: _showZoneSection,
+                  onExpansionChanged: (expanded) => setState(() => _showZoneSection = expanded),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+                      child: Column(
+                        children: [
+                          RadioListTile<StorageZone>(
+                            dense: true,
+                            title: const Text('Холодильник', style: TextStyle(fontSize: 14)),
+                            value: StorageZone.fridge,
+                            groupValue: _zone,
+                            activeColor: shadTheme.colorScheme.primary,
+                            onChanged: (value) => setState(() => _zone = value!),
+                          ),
+                          RadioListTile<StorageZone>(
+                            dense: true,
+                            title: const Text('Верхний шкаф', style: TextStyle(fontSize: 14)),
+                            value: StorageZone.upperCabinet,
+                            groupValue: _zone,
+                            activeColor: shadTheme.colorScheme.primary,
+                            onChanged: (value) => setState(() => _zone = value!),
+                          ),
+                          RadioListTile<StorageZone>(
+                            dense: true,
+                            title: const Text('Нижний шкаф', style: TextStyle(fontSize: 14)),
+                            value: StorageZone.lowerCabinet,
+                            groupValue: _zone,
+                            activeColor: shadTheme.colorScheme.primary,
+                            onChanged: (value) => setState(() => _zone = value!),
+                          ),
+                          RadioListTile<StorageZone>(
+                            dense: true,
+                            title: const Text('Стол', style: TextStyle(fontSize: 14)),
+                            value: StorageZone.table,
+                            groupValue: _zone,
+                            activeColor: shadTheme.colorScheme.primary,
+                            onChanged: (value) => setState(() => _zone = value!),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
 
               // Add button
-              ElevatedButton.icon(
+              ShadButton(
                 onPressed: _addProduct,
-                icon: const Icon(Icons.add),
-                label: const Text('Добавить продукт'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                size: ShadButtonSize.lg,
+                leading: const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Icon(Icons.add, size: 20),
                 ),
+                child: const Text('Добавить продукт'),
               ),
             ],
           ),

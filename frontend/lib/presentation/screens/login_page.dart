@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:salt_on_kitchen/core/providers/auth_provider.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -32,7 +33,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
-    // FIXED: Validate email format
     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Неверный формат email')),
@@ -64,192 +64,164 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final shadTheme = ShadTheme.of(context);
+
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.teal[400]!, Colors.teal[700]!],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              shadTheme.colorScheme.primary.withOpacity(0.8),
+              shadTheme.colorScheme.primary,
+            ],
           ),
         ),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24.0),
-              child: Card(
-                elevation: 8,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Form(
-                    key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Tagline above card
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          Icons.restaurant_menu,
-                          size: 64,
-                          color: Colors.teal,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
+                        Text(
                           'Соль на кухне',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 28,
+                          style: shadTheme.textTheme.h2.copyWith(
+                            color: Colors.white,
                             fontWeight: FontWeight.bold,
-                            color: Colors.teal,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Ваш умный кухонный помощник',
+                          'Мы решаем вопрос ужина за тебя —\nс тем, что уже есть дома',
                           textAlign: TextAlign.center,
                           style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                        const SizedBox(height: 32),
-                        TextFormField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: InputDecoration(
-                            labelText: 'Email',
-                            prefixIcon: const Icon(Icons.email),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Введите email';
-                            }
-                            if (!value.contains('@')) {
-                              return 'Введите корректный email';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 16),
-                        TextFormField(
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          decoration: InputDecoration(
-                            labelText: 'Пароль',
-                            prefixIcon: const Icon(Icons.lock),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Введите пароль';
-                            }
-                            if (value.length < 6) {
-                              return 'Пароль должен быть не менее 6 символов';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 24),
-                        ElevatedButton(
-                          onPressed: _isLoading ? null : _handleLogin,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.teal,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(
-                                  'Войти',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(height: 16),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Нет аккаунта? ',
-                              style: TextStyle(color: Colors.grey[600]),
-                            ),
-                            TextButton(
-                              onPressed: () {
-                                context.push('/register');
-                              },
-                              child: const Text(
-                                'Зарегистрироваться',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        const Divider(),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Тестовый аккаунт:',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey[600],
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Email: newuser@example.com',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[500],
-                          ),
-                        ),
-                        Text(
-                          'Пароль: password123',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey[500],
+                            fontSize: 16,
+                            color: Colors.white.withValues(alpha: 0.9),
+                            height: 1.4,
                           ),
                         ),
                       ],
                     ),
                   ),
+                  ShadCard(
+                padding: const EdgeInsets.all(28),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Logo
+                      Icon(
+                        Icons.restaurant_menu,
+                        size: 48,
+                        color: shadTheme.colorScheme.primary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Вход в аккаунт',
+                        textAlign: TextAlign.center,
+                        style: shadTheme.textTheme.h4.copyWith(
+                          color: shadTheme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Email
+                      Text('Email', style: shadTheme.textTheme.small),
+                      const SizedBox(height: 6),
+                      ShadInput(
+                        controller: _emailController,
+                        placeholder: const Text('you@example.com'),
+                        keyboardType: TextInputType.emailAddress,
+                        leading: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Icon(Icons.email_outlined, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Password
+                      Text('Пароль', style: shadTheme.textTheme.small),
+                      const SizedBox(height: 6),
+                      ShadInput(
+                        controller: _passwordController,
+                        placeholder: const Text('Минимум 6 символов'),
+                        obscureText: _obscurePassword,
+                        leading: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Icon(Icons.lock_outline, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                        trailing: GestureDetector(
+                          onTap: () => setState(() => _obscurePassword = !_obscurePassword),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Icon(
+                              _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              size: 18,
+                              color: shadTheme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Login button
+                      ShadButton(
+                        onPressed: _isLoading ? null : _handleLogin,
+                        size: ShadButtonSize.lg,
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Войти'),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Register link
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Нет аккаунта? ',
+                            style: shadTheme.textTheme.muted,
+                          ),
+                          ShadButton.link(
+                            onPressed: () => context.push('/register'),
+                            child: const Text('Зарегистрироваться'),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 16),
+                      Divider(color: shadTheme.colorScheme.border),
+                      const SizedBox(height: 12),
+
+                      // Test credentials
+                      ShadBadge.outline(
+                        child: const Text('Тестовый аккаунт'),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Email: newuser@example.com\nПароль: password123',
+                        textAlign: TextAlign.center,
+                        style: shadTheme.textTheme.muted.copyWith(fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
+              ),
+                ],
               ),
             ),
           ),

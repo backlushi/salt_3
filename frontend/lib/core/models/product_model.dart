@@ -3,7 +3,9 @@ enum StorageZone { fridge, upperCabinet, lowerCabinet, table, unassigned }
 class Product {
   final String id;
   final String name;
-  final double quantity;
+  final double quantity; // quantity_grams (для matching)
+  final double? originalQuantity; // Оригинальное количество до конвертации
+  final double? conversionFactor; // Грамм на единицу (для динамического display)
   final String unit;
   final StorageZone zone;
   final DateTime? expirationDate;
@@ -16,6 +18,8 @@ class Product {
     required this.id,
     required this.name,
     required this.quantity,
+    this.originalQuantity,
+    this.conversionFactor,
     required this.unit,
     required this.zone,
     this.expirationDate,
@@ -24,6 +28,23 @@ class Product {
     this.isUsedInRecipes = false,
     this.probability = 1.0,
   });
+
+  /// Динамическое количество для отображения: quantity_grams / conversion_factor
+  /// Всегда актуально даже после списания ингредиентов
+  double get displayQuantity {
+    if (conversionFactor != null && conversionFactor! > 0) {
+      return quantity / conversionFactor!;
+    }
+    return originalQuantity ?? quantity;
+  }
+
+  /// Форматированная строка количества (e.g. "1 л", "500 г", "10 шт")
+  String get displayQuantityString {
+    final qty = displayQuantity;
+    // Убираем .0 для целых чисел
+    final qtyStr = qty == qty.roundToDouble() ? qty.toInt().toString() : qty.toStringAsFixed(1);
+    return '$qtyStr $unit';
+  }
 
   factory Product.fromJson(Map<String, dynamic> json) {
     if (json['id'] == null || json['name'] == null || json['quantity_grams'] == null) {
@@ -55,6 +76,8 @@ class Product {
       id: json['id'] as String,
       name: json['name'] as String,
       quantity: (json['quantity_grams'] as num).toDouble(),
+      originalQuantity: json['original_quantity'] != null ? (json['original_quantity'] as num).toDouble() : null,
+      conversionFactor: json['conversion_factor'] != null ? (json['conversion_factor'] as num).toDouble() : null,
       unit: json['unit'] as String? ?? 'г',
       zone: zone,
       expirationDate: parsedDate,
@@ -89,6 +112,8 @@ class Product {
     String? id,
     String? name,
     double? quantity,
+    double? originalQuantity,
+    double? conversionFactor,
     String? unit,
     StorageZone? zone,
     DateTime? expirationDate,
@@ -101,6 +126,8 @@ class Product {
       id: id ?? this.id,
       name: name ?? this.name,
       quantity: quantity ?? this.quantity,
+      originalQuantity: originalQuantity ?? this.originalQuantity,
+      conversionFactor: conversionFactor ?? this.conversionFactor,
       unit: unit ?? this.unit,
       zone: zone ?? this.zone,
       expirationDate: expirationDate ?? this.expirationDate,

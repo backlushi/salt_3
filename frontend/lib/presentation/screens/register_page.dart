@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:salt_on_kitchen/core/providers/auth_provider.dart';
 
 class RegisterPage extends ConsumerStatefulWidget {
@@ -28,9 +29,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   String? _validateEmail(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Введите email';
-    }
+    if (value == null || value.isEmpty) return 'Введите email';
     if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$').hasMatch(value)) {
       return 'Введите корректный email';
     }
@@ -38,30 +37,19 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   String? _validatePassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Введите пароль';
-    }
-    if (value.length < 6) {
-      return 'Пароль должен быть не менее 6 символов';
-    }
+    if (value == null || value.isEmpty) return 'Введите пароль';
+    if (value.length < 6) return 'Пароль должен быть не менее 6 символов';
     return null;
   }
 
   String? _validateConfirmPassword(String? value) {
-    if (value == null || value.isEmpty) {
-      return 'Подтвердите пароль';
-    }
-    if (value != _passwordController.text) {
-      return 'Пароли не совпадают';
-    }
+    if (value == null || value.isEmpty) return 'Подтвердите пароль';
+    if (value != _passwordController.text) return 'Пароли не совпадают';
     return null;
   }
 
   Future<void> _handleRegister() async {
-    // Validate form first
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -75,14 +63,10 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     final authState = ref.read(authProvider);
 
     if (authState.isAuthenticated) {
-      // Registration successful, go to main screen
       context.go('/');
     } else if (authState.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(authState.error!),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text(authState.error!), backgroundColor: Colors.red),
       );
     }
 
@@ -91,191 +75,165 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final shadTheme = ShadTheme.of(context);
+
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.teal[400]!, Colors.teal[700]!],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              shadTheme.colorScheme.primary.withOpacity(0.8),
+              shadTheme.colorScheme.primary,
+            ],
           ),
         ),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24.0),
-              child: Card(
-                elevation: 8,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // Back button
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            icon: const Icon(Icons.arrow_back),
-                            onPressed: () => context.pop(),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.person_add,
-                          size: 64,
-                          color: Colors.teal,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Регистрация',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.teal,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Создайте аккаунт Соль на кухне',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                        const SizedBox(height: 32),
-
-                        // Email field
-                        TextFormField(
-                          controller: _emailController,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: InputDecoration(
-                            labelText: 'Email',
-                            prefixIcon: const Icon(Icons.email),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          validator: _validateEmail,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Password field
-                        TextFormField(
-                          controller: _passwordController,
-                          obscureText: _obscurePassword,
-                          decoration: InputDecoration(
-                            labelText: 'Пароль',
-                            prefixIcon: const Icon(Icons.lock),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          validator: _validatePassword,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Confirm password field
-                        TextFormField(
-                          controller: _confirmPasswordController,
-                          obscureText: _obscureConfirmPassword,
-                          decoration: InputDecoration(
-                            labelText: 'Подтвердите пароль',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscureConfirmPassword
-                                    ? Icons.visibility_off
-                                    : Icons.visibility,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscureConfirmPassword = !_obscureConfirmPassword;
-                                });
-                              },
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          validator: _validateConfirmPassword,
-                          autovalidateMode: AutovalidateMode.onUserInteraction,
-                        ),
-                        const SizedBox(height: 24),
-
-                        // Register button
-                        ElevatedButton(
-                          onPressed: _isLoading ? null : _handleRegister,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.teal,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: _isLoading
-                              ? const SizedBox(
-                                  height: 20,
-                                  width: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Text(
-                                  'Зарегистрироваться',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Login link
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Уже есть аккаунт? ',
-                              style: TextStyle(color: Colors.grey[600]),
-                            ),
-                            TextButton(
-                              onPressed: () => context.pop(),
-                              child: const Text(
-                                'Войти',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Tagline
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: Text(
+                      'Мы решаем вопрос ужина за тебя —\nс тем, что уже есть дома',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: Colors.white.withValues(alpha: 0.9),
+                        height: 1.4,
+                      ),
                     ),
                   ),
+                  ShadCard(
+                padding: const EdgeInsets.all(28),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Back button
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ShadButton.ghost(
+                          onPressed: () => context.pop(),
+                          child: const Icon(Icons.arrow_back, size: 20),
+                        ),
+                      ),
+                      Icon(
+                        Icons.person_add,
+                        size: 48,
+                        color: shadTheme.colorScheme.primary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Регистрация',
+                        textAlign: TextAlign.center,
+                        style: shadTheme.textTheme.h4.copyWith(
+                          color: shadTheme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Email
+                      Text('Email', style: shadTheme.textTheme.small),
+                      const SizedBox(height: 6),
+                      ShadInput(
+                        controller: _emailController,
+                        placeholder: const Text('you@example.com'),
+                        keyboardType: TextInputType.emailAddress,
+                        leading: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Icon(Icons.email_outlined, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Password
+                      Text('Пароль', style: shadTheme.textTheme.small),
+                      const SizedBox(height: 6),
+                      ShadInput(
+                        controller: _passwordController,
+                        placeholder: const Text('Минимум 6 символов'),
+                        obscureText: _obscurePassword,
+                        leading: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Icon(Icons.lock_outline, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                        trailing: GestureDetector(
+                          onTap: () => setState(() => _obscurePassword = !_obscurePassword),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Icon(
+                              _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              size: 18,
+                              color: shadTheme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Confirm password
+                      Text('Подтвердите пароль', style: shadTheme.textTheme.small),
+                      const SizedBox(height: 6),
+                      ShadInput(
+                        controller: _confirmPasswordController,
+                        placeholder: const Text('Повторите пароль'),
+                        obscureText: _obscureConfirmPassword,
+                        leading: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Icon(Icons.lock_outline, size: 18, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                        trailing: GestureDetector(
+                          onTap: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Icon(
+                              _obscureConfirmPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                              size: 18,
+                              color: shadTheme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+
+                      // Register button
+                      ShadButton(
+                        onPressed: _isLoading ? null : _handleRegister,
+                        size: ShadButtonSize.lg,
+                        child: _isLoading
+                            ? const SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('Зарегистрироваться'),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Login link
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Уже есть аккаунт? ', style: shadTheme.textTheme.muted),
+                          ShadButton.link(
+                            onPressed: () => context.pop(),
+                            child: const Text('Войти'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
+              ),
+                ],
               ),
             ),
           ),

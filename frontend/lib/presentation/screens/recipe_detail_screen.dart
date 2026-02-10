@@ -1,35 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:salt_on_kitchen/core/models/recipe_model.dart';
 import 'package:salt_on_kitchen/core/providers/dio_provider.dart';
 import 'package:salt_on_kitchen/core/providers/analytics_provider.dart';
-import 'package:salt_on_kitchen/core/providers/questionnaire_provider.dart'; // FIXED: Import для получения favorite_store
-import 'package:salt_on_kitchen/presentation/screens/recipes_screen.dart'; // FIXED: Import для selectedRecipeIdProvider и recipeFeedsProvider
-import 'package:url_launcher/url_launcher.dart'; // FIXED: Import для редиректа в магазин
+import 'package:salt_on_kitchen/core/providers/questionnaire_provider.dart';
+import 'package:salt_on_kitchen/presentation/screens/recipes_screen.dart';
+import 'package:salt_on_kitchen/presentation/widgets/add_product_modal.dart';
+import 'package:salt_on_kitchen/presentation/screens/shopping_list_screen.dart';
+import 'package:salt_on_kitchen/presentation/widgets/qr_receipt_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
-
-/// Унифицированная карта единиц измерения
-/// Ключ - короткий код для хранения, Значение - полное название для отображения
-const Map<String, String> unitMap = {
-  'г': 'Граммы',
-  'кг': 'Килограммы',
-  'мл': 'Миллилитры',
-  'л': 'Литры',
-  'шт': 'Штуки',
-  'банка': 'Банка',
-  'пачка': 'Пачка',
-  'пучок': 'Пучок',
-  'зубчик': 'Зубчик',
-  'головка': 'Головка чеснока',
-  'веточка': 'Веточка',
-  'упаковка': 'Упаковка',
-  'ст.л.': 'Столовая ложка',
-  'ч.л.': 'Чайная ложка',
-  'щепотка': 'Щепотка',
-  'по вкусу': 'По вкусу',
-  'стакан': 'Стакан',
-};
 
 final recipeDetailProvider = FutureProvider.family<Recipe, String>((ref, recipeId) async {
   final apiService = ref.read(apiServiceProvider);
@@ -102,46 +85,70 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     }
   }
 
-  // FIXED: Show rating dialog
   Future<int?> _showRatingDialog() async {
     int selectedRating = 0;
+    final shadTheme = ShadTheme.of(context);
+
     return showDialog<int>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
-          title: const Text('Как вам рецепт?'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Оцените рецепт:'),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (index) {
-                  return IconButton(
-                    icon: Icon(
-                      index < selectedRating ? Icons.star : Icons.star_border,
-                      color: Colors.amber,
-                      size: 32,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.restaurant, size: 36, color: Colors.amber),
+                ),
+                const SizedBox(height: 16),
+                Text('Как вам рецепт?', style: shadTheme.textTheme.h4),
+                const SizedBox(height: 6),
+                Text('Ваша оценка поможет улучшить рекомендации', style: shadTheme.textTheme.muted, textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    return GestureDetector(
+                      onTap: () => setDialogState(() => selectedRating = index + 1),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Icon(
+                          index < selectedRating ? Icons.star_rounded : Icons.star_outline_rounded,
+                          color: index < selectedRating ? Colors.amber : shadTheme.colorScheme.mutedForeground,
+                          size: 40,
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ShadButton.outline(
+                        onPressed: () => Navigator.pop(dialogContext, 0),
+                        child: const Text('Пропустить'),
+                      ),
                     ),
-                    onPressed: () {
-                      setState(() => selectedRating = index + 1);
-                    },
-                  );
-                }),
-              ),
-            ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ShadButton(
+                        onPressed: () => Navigator.pop(dialogContext, selectedRating),
+                        child: const Text('Оценить'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, 0),
-              child: const Text('Пропустить'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, selectedRating),
-              child: const Text('Готово'),
-            ),
-          ],
         ),
       ),
     );
@@ -195,85 +202,64 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     }
   }
 
-  /// Современный модал подтверждения покупки с Material 3
+  /// Modal for confirming bought ingredients with dropdown unit selection
   Future<List<Map<String, dynamic>>?> _showBoughtIngredientsModal(
     List<Map<String, dynamic>> ingredientsToFill,
     List<Map<String, dynamic>> missing,
     String hint,
   ) async {
     final controllers = <String, TextEditingController>{};
-    final selectedUnits = <String, String>{};
+    final unitValues = <String, String>{};
+    const availableUnits = ['г', 'кг', 'мл', 'л', 'шт'];
 
     for (final ing in ingredientsToFill) {
       final name = ing['name'] as String;
-      final quantity = ing['bought_value'] ?? ing['shortage_grams'] ?? ing['needed_grams'] ?? 0;
-      controllers[name] = TextEditingController(text: quantity.toString());
-      final unit = ing['bought_unit'] ?? ing['unit'] ?? 'г';
-      selectedUnits[name] = unit;
+      final neededGrams = ing['needed_grams'] ?? ing['quantity_grams'] ?? ing['original_value'] ?? '';
+      controllers[name] = TextEditingController(text: neededGrams.toString());
+      final rawUnit = (ing['unit'] as String?) ?? 'г';
+      unitValues[name] = availableUnits.contains(rawUnit) ? rawUnit : 'г';
     }
 
-    final result = await showModalBottomSheet<List<Map<String, dynamic>>>(
+    final shadTheme = ShadTheme.of(context);
+
+    final result = await showDialog<List<Map<String, dynamic>>>(
       context: context,
-      isScrollControlled: true,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) {
-          return Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.9,
-            ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => Dialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420, maxHeight: 600),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Handle bar
-                Container(
-                  margin: const EdgeInsets.only(top: 12),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-
                 // Header
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                  decoration: BoxDecoration(
+                    color: shadTheme.colorScheme.primary.withValues(alpha: 0.08),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                  ),
                   child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.green[50],
+                          color: shadTheme.colorScheme.primary.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(Icons.shopping_bag, color: Colors.green[700], size: 24),
+                        child: Icon(Icons.shopping_bag_outlined, color: shadTheme.colorScheme.primary, size: 24),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Подтверждение покупки',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                            Text(
-                              '${ingredientsToFill.length} продуктов',
-                              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                            ),
+                            Text('Купили продукты?', style: shadTheme.textTheme.h4),
+                            const SizedBox(height: 2),
+                            Text('Укажите количество', style: shadTheme.textTheme.muted),
                           ],
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context, null),
                       ),
                     ],
                   ),
@@ -282,233 +268,166 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                 // Hint
                 if (hint.isNotEmpty)
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(24, 12, 24, 0),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.blue[50],
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.blue[100]!),
+                      color: Colors.blue.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.info_outline, color: Colors.blue[700], size: 20),
+                        const Icon(Icons.info_outline, size: 18, color: Colors.blue),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(hint, style: TextStyle(fontSize: 13, color: Colors.blue[800])),
-                        ),
+                        Expanded(child: Text(hint, style: const TextStyle(fontSize: 13, color: Colors.blue))),
                       ],
                     ),
                   ),
 
-                const Divider(height: 1),
-
-                // Subtitle
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-                  child: Row(
-                    children: [
-                      Icon(Icons.edit_note, size: 18, color: Colors.grey[600]),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Укажите количество купленных продуктов',
-                        style: TextStyle(fontSize: 13, color: Colors.grey[600], fontWeight: FontWeight.w500),
-                      ),
-                    ],
+                // Ingredients list
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: ingredientsToFill.map((ing) {
+                        final name = ing['name'] as String;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 14),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: shadTheme.colorScheme.background,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: shadTheme.colorScheme.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: shadTheme.colorScheme.foreground,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  // Quantity input
+                                  Expanded(
+                                    flex: 2,
+                                    child: TextField(
+                                      controller: controllers[name],
+                                      keyboardType: TextInputType.number,
+                                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                                      decoration: InputDecoration(
+                                        labelText: 'Кол-во',
+                                        labelStyle: TextStyle(fontSize: 13, color: shadTheme.colorScheme.mutedForeground),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  // Unit DROPDOWN
+                                  Expanded(
+                                    child: DropdownButtonFormField<String>(
+                                      initialValue: unitValues[name],
+                                      decoration: InputDecoration(
+                                        labelText: 'Ед.',
+                                        labelStyle: TextStyle(fontSize: 13, color: shadTheme.colorScheme.mutedForeground),
+                                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                        isDense: true,
+                                      ),
+                                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: shadTheme.colorScheme.foreground),
+                                      items: availableUnits.map((u) => DropdownMenuItem(value: u, child: Text(u))).toList(),
+                                      onChanged: (value) {
+                                        setDialogState(() => unitValues[name] = value!);
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
                 ),
 
-                // Ingredients list
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: ingredientsToFill.length,
-                    itemBuilder: (context, index) {
-                      final ing = ingredientsToFill[index];
-                      final name = ing['name'] as String;
-                      final shortageDisplay = ing['shortage_display'] ?? '';
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.grey[50],
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.grey[200]!),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange[100],
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Icon(Icons.shopping_basket, color: Colors.orange[700], size: 18),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                                      if (shortageDisplay.isNotEmpty)
-                                        Container(
-                                          margin: const EdgeInsets.only(top: 4),
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: Colors.red[100],
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            'Не хватает: $shortageDisplay',
-                                            style: TextStyle(fontSize: 11, color: Colors.red[700]),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  flex: 3,
-                                  child: TextField(
-                                    controller: controllers[name],
-                                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                    decoration: InputDecoration(
-                                      labelText: 'Количество',
-                                      labelStyle: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                                      filled: true,
-                                      fillColor: Colors.white,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(color: Colors.grey[300]!),
-                                      ),
-                                      enabledBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(color: Colors.grey[300]!),
-                                      ),
-                                      focusedBorder: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                        borderSide: BorderSide(color: Colors.green[400]!, width: 2),
-                                      ),
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                    ),
-                                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  flex: 2,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: Colors.grey[300]!),
-                                    ),
-                                    child: DropdownButtonHideUnderline(
-                                      child: DropdownButton<String>(
-                                        value: selectedUnits[name],
-                                        isExpanded: true,
-                                        icon: Icon(Icons.keyboard_arrow_down, color: Colors.grey[600]),
-                                        items: unitMap.keys.map((key) => DropdownMenuItem(
-                                          value: key,
-                                          child: Text(key, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-                                        )).toList(),
-                                        onChanged: (value) {
-                                          if (value != null) {
-                                            setModalState(() => selectedUnits[name] = value);
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+                // QR scan button
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                  child: ShadButton.secondary(
+                    onPressed: () {
+                      showModalBottomSheet(
+                        context: dialogContext,
+                        isScrollControlled: true,
+                        backgroundColor: Colors.transparent,
+                        builder: (_) => QrReceiptScanner(
+                          onReceiptScanned: (data) {
+                            // QR чека содержит сумму (s) — показываем уведомление
+                            final sum = data['s'] ?? '';
+                            final date = data['t'] ?? '';
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Чек считан! Сумма: $sum руб., дата: $date'),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          },
                         ),
                       );
                     },
+                    leading: const Padding(
+                      padding: EdgeInsets.only(right: 6),
+                      child: Icon(Icons.qr_code_scanner, size: 18),
+                    ),
+                    child: const Text('Сканировать QR чека'),
                   ),
                 ),
 
-                // Input hints
+                // Actions
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _buildHintChip(Icons.edit, 'Ручной'),
-                      const SizedBox(width: 8),
-                      _buildHintChip(Icons.document_scanner, 'Чек'),
-                      const SizedBox(width: 8),
-                      _buildHintChip(Icons.mic, 'Голос'),
-                    ],
-                  ),
-                ),
-
-                // Action buttons
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color.fromRGBO(0, 0, 0, 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
-                  ),
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
                   child: Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context, null),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            side: BorderSide(color: Colors.grey[400]!),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
+                        child: ShadButton.outline(
+                          onPressed: () => Navigator.pop(dialogContext, null),
                           child: const Text('Отмена'),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 2,
-                        child: FilledButton.icon(
+                        child: ShadButton(
                           onPressed: () {
                             final confirmedIngredients = <Map<String, dynamic>>[];
                             for (final ing in ingredientsToFill) {
                               final name = ing['name'] as String;
                               final grams = double.tryParse(controllers[name]?.text ?? '') ?? 0;
-                              final unit = selectedUnits[name] ?? 'г';
+                              final unit = unitValues[name] ?? 'г';
                               confirmedIngredients.add({
                                 'name': name,
                                 'normalized_name': ing['normalized_name'] ?? name,
                                 'ingredient_uri_id': ing['ingredient_uri_id'],
-                                'foodon_uri': ing['foodon_uri'] ?? '',
                                 'bought_grams': grams,
                                 'bought_unit': unit,
                               });
                             }
-                            Navigator.pop(context, confirmedIngredients);
+                            Navigator.pop(dialogContext, confirmedIngredients);
                           },
-                          icon: const Icon(Icons.check_circle_outline, size: 18),
-                          label: const Text('Подтвердить'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.green[600],
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          leading: const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Icon(Icons.check, size: 18),
                           ),
+                          child: const Text('Подтвердить'),
                         ),
                       ),
                     ],
@@ -516,8 +435,8 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                 ),
               ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
 
@@ -528,25 +447,6 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     });
 
     return result;
-  }
-
-  Widget _buildHintChip(IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.grey[100],
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey[300]!),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: Colors.grey[600]),
-          const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11, color: Colors.grey[600])),
-        ],
-      ),
-    );
   }
 
   /// Диалог для ввода недостающих ингредиентов
@@ -590,316 +490,296 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
     );
   }
 
-  /// Получить отображаемое количество ингредиента
-  String _getIngredientDisplay(Map<String, dynamic> ing) {
-    // Приоритет: original_value -> shortage_display -> quantity_grams
+  /// Получить количество ингредиента из данных бэкенда
+  String _getIngredientQuantity(Map<String, dynamic> ing) {
+    // Пробуем все возможные поля количества
     final originalValue = ing['original_value'];
+    final quantityGrams = ing['quantity_grams'];
+    final quantity = ing['quantity'];
+    final amount = ing['amount'];
+    final neededGrams = ing['needed_grams'];
+
     if (originalValue != null && originalValue.toString().isNotEmpty) {
       return originalValue.toString();
     }
-
-    final shortageDisplay = ing['shortage_display'];
-    if (shortageDisplay != null && shortageDisplay.toString().isNotEmpty) {
-      return shortageDisplay.toString();
+    if (quantityGrams != null && quantityGrams.toString().isNotEmpty && quantityGrams.toString() != '0') {
+      return quantityGrams.toString();
     }
-
-    final quantityGrams = ing['quantity_grams'];
-    final unit = ing['unit'] ?? 'г';
-    if (quantityGrams != null) {
-      final qty = (quantityGrams is num) ? quantityGrams : double.tryParse(quantityGrams.toString()) ?? 0;
-      if (qty >= 1000 && (unit == 'г' || unit == 'мл')) {
-        return '${(qty / 1000).toStringAsFixed(1)} ${unit == 'г' ? 'кг' : 'л'}';
-      }
-      return '${qty.toStringAsFixed(0)} $unit';
+    if (neededGrams != null && neededGrams.toString().isNotEmpty && neededGrams.toString() != '0') {
+      return neededGrams.toString();
     }
-
+    if (quantity != null && quantity.toString().isNotEmpty) {
+      return quantity.toString();
+    }
+    if (amount != null && amount.toString().isNotEmpty) {
+      return amount.toString();
+    }
     return '';
   }
 
-  /// REDESIGNED: Современный диалог списка покупок с Material 3
+  /// Показать диалог со списком покупок
   Future<void> _showShoppingListDialog(Recipe recipe) async {
-    await showModalBottomSheet(
+    final shadTheme = ShadTheme.of(context);
+
+    await showDialog(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Consumer(
-        builder: (context, ref, _) {
+      builder: (dialogContext) => Consumer(
+        builder: (dialogContext, ref, _) {
           final questionnaireState = ref.watch(questionnaireProvider);
           final favoriteStore = questionnaireState.favoriteStore;
 
-          return Container(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.85,
-            ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Handle bar
-                Container(
-                  margin: const EdgeInsets.only(top: 12),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-
-                // Header
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: Colors.red[50],
-                          borderRadius: BorderRadius.circular(12),
+          return Dialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420, maxHeight: 650),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Header
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFDC2626).withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.shopping_cart_outlined, color: Color(0xFFDC2626), size: 24),
                         ),
-                        child: Icon(Icons.shopping_cart, color: Colors.red[700], size: 24),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Нужно докупить',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                            ),
-                            Text(
-                              '${recipe.missingIngredients.length} продуктов',
-                              style: TextStyle(fontSize: 13, color: Colors.grey[600]),
-                            ),
-                          ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Нужно докупить', style: shadTheme.textTheme.h4),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${recipe.missingIngredients.length} продуктов не хватает',
+                                style: shadTheme.textTheme.muted,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const Divider(height: 1),
-
-                // Ingredients list
-                Flexible(
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: recipe.missingIngredients.length,
-                    itemBuilder: (context, index) {
-                      final ing = recipe.missingIngredients[index];
-                      final name = ing['name'] ?? 'Продукт';
-                      final displayQty = _getIngredientDisplay(ing);
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.grey[50],
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey[200]!),
+                        IconButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          icon: Icon(Icons.close, color: shadTheme.colorScheme.mutedForeground, size: 20),
                         ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: Colors.red[400],
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                name,
-                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: Colors.red[100],
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                displayQty.isEmpty ? 'нет' : displayQty,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.red[700],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                      ],
+                    ),
                   ),
-                ),
 
-                // Action buttons
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color.fromRGBO(0, 0, 0, 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      // Main action - Сохранить в список
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            final navigator = Navigator.of(context);
-                            final messenger = ScaffoldMessenger.of(context);
-                            try {
-                              final apiService = ref.read(apiServiceProvider);
-                              await apiService.createShoppingList(widget.recipeId);
-                              final analytics = ref.read(analyticsServiceProvider);
-                              await analytics.logOrderPlaced(widget.recipeId, recipe.missingIngredients.length);
-                              navigator.pop();
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  const SnackBar(
-                                    content: Row(
-                                      children: [
-                                        Icon(Icons.check_circle, color: Colors.white),
-                                        SizedBox(width: 8),
-                                        Text('Список покупок создан!'),
-                                      ],
-                                    ),
-                                    backgroundColor: Colors.green,
+                  // Ingredients list
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: recipe.missingIngredients.map((ing) {
+                          final name = ing['name'] ?? 'Продукт';
+                          final qty = _getIngredientQuantity(ing);
+                          final unit = ing['unit'] ?? 'г';
+                          final displayQty = qty.isNotEmpty ? '$qty $unit' : unit;
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: shadTheme.colorScheme.background,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: shadTheme.colorScheme.border),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 8,
+                                  height: 8,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Color(0xFFDC2626),
                                   ),
-                                );
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    name,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w500,
+                                      color: shadTheme.colorScheme.foreground,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: shadTheme.colorScheme.muted,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    displayQty,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: shadTheme.colorScheme.foreground,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+
+                  // Action buttons
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                    child: Column(
+                      children: [
+                        // Primary: Create shopping list
+                        SizedBox(
+                          width: double.infinity,
+                          child: ShadButton(
+                            onPressed: () async {
+                              final navigator = Navigator.of(dialogContext);
+                              final messenger = ScaffoldMessenger.of(context);
+                              navigator.pop();
+                              try {
+                                final apiService = ref.read(apiServiceProvider);
+                                await apiService.createShoppingList(widget.recipeId);
+                                // Refresh shopping list provider so it appears in profile
+                                ref.read(shoppingListProvider.notifier).fetchShoppingList();
+                                final analytics = ref.read(analyticsServiceProvider);
+                                await analytics.logOrderPlaced(widget.recipeId, recipe.missingIngredients.length);
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Список покупок создан!'),
+                                      duration: Duration(seconds: 3),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  messenger.showSnackBar(
+                                    SnackBar(content: Text('Ошибка создания списка: $e'), backgroundColor: Colors.red),
+                                  );
+                                }
                               }
-                            } catch (e) {
-                              if (mounted) {
-                                messenger.showSnackBar(
-                                  SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
-                                );
-                              }
-                            }
-                          },
-                          icon: const Icon(Icons.add_shopping_cart),
-                          label: const Text('Сохранить в список покупок'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.teal,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            },
+                            leading: const Padding(
+                              padding: EdgeInsets.only(right: 6),
+                              child: Icon(Icons.list_alt, size: 18),
+                            ),
+                            child: const Text('Создать список покупок'),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 8),
 
-                      // Secondary actions
-                      Row(
-                        children: [
-                          // Share button
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                final navigator = Navigator.of(context);
-                                try {
-                                  final apiService = ref.read(apiServiceProvider);
-                                  await apiService.createShoppingList(widget.recipeId);
-
-                                  final buffer = StringBuffer();
-                                  buffer.writeln('🛒 Список покупок');
-                                  buffer.writeln('📌 ${recipe.title}');
-                                  buffer.writeln('');
-                                  for (final ing in recipe.missingIngredients) {
-                                    final name = ing['name'] ?? '';
-                                    final qty = _getIngredientDisplay(ing);
-                                    buffer.writeln('  • $name — $qty');
-                                  }
-                                  buffer.writeln('');
-                                  buffer.writeln('📱 Salt App');
-
-                                  navigator.pop();
-                                  await Share.share(buffer.toString(), subject: 'Список покупок: ${recipe.title}');
-                                } catch (e) {
-                                  // ignore
-                                }
-                              },
-                              icon: const Icon(Icons.share, size: 18),
-                              label: const Text('Поделиться'),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Store button
-                          if (favoriteStore != null && favoriteStore.isNotEmpty)
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () async {
-                                  final navigator = Navigator.of(context);
-                                  final messenger = ScaffoldMessenger.of(context);
-                                  try {
-                                    final apiService = ref.read(apiServiceProvider);
-                                    await apiService.createShoppingList(widget.recipeId);
-
-                                    String storeUrl = favoriteStore;
-                                    if (!storeUrl.startsWith('http')) storeUrl = 'https://$storeUrl';
-
-                                    final uri = Uri.parse(storeUrl);
-                                    final ingredients = recipe.missingIngredients
-                                        .map((ing) => ing['name'] as String? ?? '')
-                                        .where((n) => n.isNotEmpty)
-                                        .join(', ');
-
-                                    Uri finalUri = uri;
-                                    if (uri.host.contains('ozon.ru')) {
-                                      finalUri = uri.replace(queryParameters: {'text': ingredients});
-                                    } else if (uri.host.contains('yandex.ru')) {
-                                      finalUri = uri.replace(path: '/search', queryParameters: {'text': ingredients});
-                                    }
-
-                                    if (await canLaunchUrl(finalUri)) {
-                                      await launchUrl(finalUri, mode: LaunchMode.externalApplication);
-                                      navigator.pop();
-                                    }
-                                  } catch (e) {
-                                    if (mounted) {
+                        // Secondary row: Store + Share
+                        Row(
+                          children: [
+                            // Store button
+                            if (favoriteStore != null && favoriteStore.isNotEmpty) ...[
+                              Expanded(
+                                child: ShadButton.outline(
+                                  onPressed: () async {
+                                    final navigator = Navigator.of(dialogContext);
+                                    final messenger = ScaffoldMessenger.of(context);
+                                    try {
+                                      final ingredients = recipe.missingIngredients
+                                          .map((ing) => ing['name'] as String? ?? '')
+                                          .where((name) => name.isNotEmpty)
+                                          .join(', ');
+                                      String storeUrl = favoriteStore;
+                                      if (!storeUrl.startsWith('http://') && !storeUrl.startsWith('https://')) {
+                                        storeUrl = 'https://$storeUrl';
+                                      }
+                                      final uri = Uri.parse(storeUrl);
+                                      Uri finalUri;
+                                      if (uri.host.contains('ozon.ru')) {
+                                        finalUri = uri.replace(queryParameters: {'text': ingredients});
+                                      } else if (uri.host.contains('yandex.ru') || uri.host.contains('market.yandex.ru')) {
+                                        finalUri = uri.replace(path: '/search', queryParameters: {'text': ingredients});
+                                      } else if (uri.host.contains('sbermarket.ru') || uri.host.contains('perekrestok.ru')) {
+                                        finalUri = uri.replace(queryParameters: {'q': ingredients});
+                                      } else {
+                                        finalUri = uri;
+                                      }
+                                      if (await canLaunchUrl(finalUri)) {
+                                        await launchUrl(finalUri, mode: LaunchMode.externalApplication);
+                                        navigator.pop();
+                                      } else {
+                                        messenger.showSnackBar(
+                                          SnackBar(content: Text('Не удалось открыть: $storeUrl'), backgroundColor: Colors.orange),
+                                        );
+                                      }
+                                    } catch (e) {
                                       messenger.showSnackBar(
                                         SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
                                       );
                                     }
-                                  }
-                                },
-                                icon: const Icon(Icons.store, size: 18),
-                                label: const Text('В магазин'),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                  },
+                                  leading: const Padding(
+                                    padding: EdgeInsets.only(right: 4),
+                                    child: Icon(Icons.store, size: 16),
+                                  ),
+                                  child: const Text('В магазин'),
                                 ),
                               ),
+                              const SizedBox(width: 8),
+                            ],
+                            // Share button
+                            Expanded(
+                              child: ShadButton.outline(
+                                onPressed: () async {
+                                  final navigator = Navigator.of(dialogContext);
+                                  final messenger = ScaffoldMessenger.of(context);
+                                  try {
+                                    final buffer = StringBuffer();
+                                    buffer.writeln('Список покупок');
+                                    buffer.writeln('${recipe.title}:');
+                                    buffer.writeln('');
+                                    for (final ing in recipe.missingIngredients) {
+                                      final name = ing['name'] ?? '';
+                                      final qty = _getIngredientQuantity(ing);
+                                      final unit = ing['unit'] ?? '';
+                                      buffer.writeln('  - $name ${qty.isNotEmpty ? qty : ''} $unit');
+                                    }
+                                    buffer.writeln('');
+                                    buffer.writeln('Salt App');
+                                    navigator.pop();
+                                    await Share.share(buffer.toString(), subject: 'Список покупок: ${recipe.title}');
+                                    if (mounted) {
+                                      messenger.showSnackBar(const SnackBar(content: Text('Список отправлен!')));
+                                    }
+                                  } catch (e) {
+                                    messenger.showSnackBar(
+                                      SnackBar(content: Text('Ошибка: $e'), backgroundColor: Colors.red),
+                                    );
+                                  }
+                                },
+                                leading: const Padding(
+                                  padding: EdgeInsets.only(right: 4),
+                                  child: Icon(Icons.share, size: 16),
+                                ),
+                                child: const Text('Поделиться'),
+                              ),
                             ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -984,11 +864,12 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
   }
 
   /// Добавить продукт из шага рецепта в инвентарь
-  /// ТЗ: В шагах - кнопка "Добавить в инвентарь" для забытого
-  void _addProductFromStep() {
-    // TODO: Открыть add_product_modal с предзаполненными данными из текущего шага
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Функция добавления в разработке')),
+  void _addProductFromStep() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const AddProductModal(),
     );
   }
 
@@ -1075,10 +956,14 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
             ),
           ],
           flexibleSpace: FlexibleSpaceBar(
-            background: Image.network(
-                recipe.imageUrl,
+            background: CachedNetworkImage(
+                imageUrl: recipe.imageUrl,
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(color: Colors.grey[300]),
+                placeholder: (context, url) => Container(
+                  color: Colors.grey[200],
+                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+                errorWidget: (context, url, error) => Container(color: Colors.grey[300]),
               ),
           ),
         ),
@@ -1172,85 +1057,112 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                 ),
                 const SizedBox(height: 12),
                 // Доступные ингредиенты (зеленая галочка)
-                ...recipe.availableIngredients.map((ing) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                ...recipe.availableIngredients.map((ing) {
+                  final qty = _getIngredientQuantity(ing);
+                  final unit = ing['unit'] ?? 'г';
+                  final qtyDisplay = qty.isNotEmpty ? '$qty $unit' : unit;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
                       child: Row(
                         children: [
-                          const Icon(
-                            Icons.check_circle,
-                            size: 20,
-                            color: Colors.green,
-                          ),
-                          const SizedBox(width: 12),
+                          const Icon(Icons.check_circle, size: 20, color: Color(0xFF16A34A)),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              '${ing['name']} - ${ing['original_value'] ?? ing['quantity_grams']?.toString() ?? ''} ${ing['unit'] ?? 'г'}',
-                              style: const TextStyle(fontSize: 15),
+                              ing['name'] ?? '',
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
                             ),
                           ),
+                          Text(qtyDisplay, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey[700])),
                         ],
                       ),
-                    )),
-                // Частично доступные ингредиенты (оранжевая галочка)
-                ...recipe.partialAvailableIngredients.map((ing) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                    ),
+                  );
+                }),
+                // Частично доступные ингредиенты (оранжевая)
+                ...recipe.partialAvailableIngredients.map((ing) {
+                  final qty = _getIngredientQuantity(ing);
+                  final unit = ing['unit'] ?? 'г';
+                  final qtyDisplay = qty.isNotEmpty ? '$qty $unit' : unit;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
                       child: Row(
                         children: [
-                          const Icon(
-                            Icons.check_circle_outline,
-                            size: 20,
-                            color: Colors.orange,
-                          ),
-                          const SizedBox(width: 12),
+                          const Icon(Icons.warning_amber_rounded, size: 20, color: Color(0xFFF59E0B)),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              '${ing['name']} - ${ing['original_value'] ?? ing['quantity_grams']?.toString() ?? ''} ${ing['unit'] ?? 'г'} (частично)',
-                              style: const TextStyle(fontSize: 15),
+                              '${ing['name'] ?? ''} (частично)',
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
                             ),
                           ),
+                          Text(qtyDisplay, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey[700])),
                         ],
                       ),
-                    )),
-                // Недостающие ингредиенты (серый крестик)
-                ...recipe.missingIngredients.map((ing) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                    ),
+                  );
+                }),
+                // Недостающие ингредиенты (красный)
+                ...recipe.missingIngredients.map((ing) {
+                  final qty = _getIngredientQuantity(ing);
+                  final unit = ing['unit'] ?? 'г';
+                  final qtyDisplay = qty.isNotEmpty ? '$qty $unit' : unit;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF2F2),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFFECACA)),
+                      ),
                       child: Row(
                         children: [
-                          const Icon(
-                            Icons.cancel,
-                            size: 20,
-                            color: Colors.grey,
-                          ),
-                          const SizedBox(width: 12),
+                          const Icon(Icons.cancel, size: 20, color: Color(0xFFDC2626)),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              '${ing['name']} - ${ing['original_value'] ?? ing['quantity_grams']?.toString() ?? ''} ${ing['unit'] ?? 'г'} (нет в наличии)',
-                              style: TextStyle(fontSize: 15, color: Colors.grey[600]),
+                              '${ing['name'] ?? ''} (нет)',
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
                             ),
                           ),
+                          Text(qtyDisplay, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey[700])),
                         ],
                       ),
-                    )),
+                    ),
+                  );
+                }),
 
                 const SizedBox(height: 24),
 
-                // Кнопка "Нужно докупить продукты" - если есть недостающие ингредиенты
+                // Кнопка "Нужно докупить продукты" с подсказкой
                 if (recipe.missingIngredients.isNotEmpty)
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        // TODO: Implement create shopping list
-                        _showShoppingListDialog(recipe);
-                      },
-                      icon: const Icon(Icons.shopping_cart),
-                      label: const Text('Нужно докупить продукты'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 2,
+                  ShadTooltip(
+                    builder: (context) => const Text('Создайте список покупок или поделитесь через мессенджер'),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ShadButton.destructive(
+                        onPressed: () => _showShoppingListDialog(recipe),
+                        size: ShadButtonSize.lg,
+                        leading: const Padding(
+                          padding: EdgeInsets.only(right: 8),
+                          child: Icon(Icons.shopping_cart, size: 20),
+                        ),
+                        child: const Text('Нужно докупить продукты'),
                       ),
                     ),
                   ),
@@ -1263,42 +1175,27 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.blue[50],
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.blue[200]!),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.info_outline, color: Colors.blue[700]),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Нажмите "Начать готовить" чтобы увидеть пошаговые инструкции',
-                          style: TextStyle(fontSize: 14, color: Colors.blue[800]),
-                        ),
-                      ),
-                    ],
-                  ),
+                ShadAlert(
+                  icon: const Icon(Icons.info_outline, size: 18),
+                  title: const Text('Пошаговые инструкции'),
+                  description: const Text('Нажмите "Начать готовить" чтобы увидеть пошаговые инструкции'),
                 ),
 
                 const SizedBox(height: 32),
 
-                // Кнопка "Начать готовить"
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () => _startCooking(recipe),
-                    icon: const Icon(Icons.play_arrow),
-                    label: const Text('Начать готовить'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: Colors.teal,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                // Кнопка "Начать готовить" с подсказкой
+                ShadTooltip(
+                  builder: (context) => const Text('Подтвердите покупку продуктов и начните пошаговую готовку'),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ShadButton(
+                      onPressed: () => _startCooking(recipe),
+                      size: ShadButtonSize.lg,
+                      leading: const Padding(
+                        padding: EdgeInsets.only(right: 8),
+                        child: Icon(Icons.play_arrow, size: 20),
                       ),
+                      child: const Text('Начать готовить'),
                     ),
                   ),
                 ),
@@ -1357,97 +1254,107 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
 
   /// Карточка одного шага
   Widget _buildStepCard(Map<String, dynamic> step, int index, int totalSteps) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Изображение шага (если есть)
-          if (step['image'] != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: Image.network(
-                step['image'],
-                height: 200,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-
-          const SizedBox(height: 24),
-
-          // Текст инструкции
-          Expanded(
-            child: SingleChildScrollView(
-              child: Text(
-                step['text'] ?? 'Нет описания',
-                style: const TextStyle(fontSize: 18, height: 1.6),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Кнопка "Добавить в инвентарь"
-          OutlinedButton.icon(
-            onPressed: _addProductFromStep,
-            icon: const Icon(Icons.add_shopping_cart),
-            label: const Text('Забыли продукт? Добавить'),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Навигация
-          Row(
-            children: [
-              // Назад
-              if (index > 0)
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      _pageController.previousPage(
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeInOut,
-                      );
-                    },
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('Назад'),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Изображение шага (если есть) - с ограниченной высотой
+            if (step['image'] != null)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 180),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: CachedNetworkImage(
+                    imageUrl: step['image'],
+                    fit: BoxFit.cover,
+                    placeholder: (context, url) => Container(
+                      height: 180,
+                      color: Colors.grey[200],
+                      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                    ),
+                    errorWidget: (context, url, error) => const SizedBox.shrink(),
                   ),
-                )
-              else
-                const Spacer(),
-
-              const SizedBox(width: 16),
-
-              // Далее или Завершить
-              Expanded(
-                flex: 2,
-                child: index < totalSteps - 1
-                    ? FilledButton.icon(
-                        onPressed: () {
-                          _pageController.nextPage(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOut,
-                          );
-                        },
-                        icon: const Icon(Icons.arrow_forward),
-                        label: const Text('Далее'),
-                      )
-                    : FilledButton.icon(
-                        onPressed: _finishCooking,
-                        icon: const Icon(Icons.check),
-                        label: const Text('Завершить'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.green,
-                        ),
-                      ),
+                ),
               ),
-            ],
-          ),
-        ],
+
+            const SizedBox(height: 16),
+
+            // Текст инструкции
+            Expanded(
+              child: SingleChildScrollView(
+                child: Text(
+                  step['text'] ?? 'Нет описания',
+                  style: const TextStyle(fontSize: 17, height: 1.5),
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Кнопка "Добавить в инвентарь"
+            OutlinedButton.icon(
+              onPressed: _addProductFromStep,
+              icon: const Icon(Icons.add_shopping_cart, size: 18),
+              label: const Text('Забыли продукт? Добавить', style: TextStyle(fontSize: 13)),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
+            // Навигация
+            Row(
+              children: [
+                // Назад
+                if (index > 0)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        _pageController.previousPage(
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        );
+                      },
+                      icon: const Icon(Icons.arrow_back, size: 18),
+                      label: const Text('Назад', style: TextStyle(fontSize: 13)),
+                    ),
+                  )
+                else
+                  const Spacer(),
+
+                const SizedBox(width: 12),
+
+                // Далее или Завершить
+                Expanded(
+                  flex: 2,
+                  child: index < totalSteps - 1
+                      ? FilledButton.icon(
+                          onPressed: () {
+                            _pageController.nextPage(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOut,
+                            );
+                          },
+                          icon: const Icon(Icons.arrow_forward, size: 18),
+                          label: const Text('Далее', style: TextStyle(fontSize: 14)),
+                        )
+                      : FilledButton.icon(
+                          onPressed: _finishCooking,
+                          icon: const Icon(Icons.check, size: 18),
+                          label: const Text('Завершить', style: TextStyle(fontSize: 14)),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.green,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

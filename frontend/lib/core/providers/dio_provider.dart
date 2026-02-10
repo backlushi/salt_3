@@ -6,7 +6,8 @@ import 'package:salt_on_kitchen/core/services/api_service.dart';
 import 'package:salt_on_kitchen/core/providers/token_service_provider.dart';
 
 final dioProvider = Provider<Dio>((ref) {
-  final baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://10.0.2.2:8000';
+  // Production: 185.73.126.238, Dev emulator: 10.0.2.2:8000
+  final baseUrl = dotenv.env['API_BASE_URL'] ?? 'http://185.73.126.238';
   final dio = Dio(BaseOptions(
     baseUrl: baseUrl,
     connectTimeout: const Duration(seconds: 30),

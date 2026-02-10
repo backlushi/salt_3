@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 /// Виджет со свайпами для шагов рецепта (Badoo-style)
 /// ТЗ: свайп вправо = следующий, влево = предыдущий
@@ -202,12 +203,20 @@ class _SwipeableRecipeStepsState extends State<SwipeableRecipeSteps> {
               if (imageUrl != null && imageUrl.isNotEmpty)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Image.network(
-                    imageUrl,
+                  child: CachedNetworkImage(
+                    imageUrl: imageUrl,
                     height: 200,
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
+                    placeholder: (context, url) => Container(
+                      height: 200,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[200],
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                    ),
+                    errorWidget: (context, url, error) => Container(
                       height: 200,
                       decoration: BoxDecoration(
                         color: Colors.grey[200],
@@ -228,117 +237,122 @@ class _SwipeableRecipeStepsState extends State<SwipeableRecipeSteps> {
   Widget _buildNavigation() {
     final isLastStep = _currentStep == widget.steps.length - 1;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      child: Column(
-        children: [
-          // FIXED: Confirm step / Skip buttons
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    // Skip step without marking as completed
-                    _nextStep();
-                  },
-                  icon: const Icon(Icons.skip_next),
-                  label: const Text('Пропустить'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // FIXED: Confirm step / Skip buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      // Skip step without marking as completed
+                      _nextStep();
+                    },
+                    icon: const Icon(Icons.skip_next, size: 18),
+                    label: const Text('Пропустить', style: TextStyle(fontSize: 13)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () {
-                    // Mark step as completed and move to next
-                    if (!_completedSteps.contains(_currentStep)) {
-                      _toggleStepComplete();
-                    }
-                    _nextStep();
-                  },
-                  icon: const Icon(Icons.check_circle),
-                  label: const Text('Подтвердить'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      // Mark step as completed and move to next
+                      if (!_completedSteps.contains(_currentStep)) {
+                        _toggleStepComplete();
+                      }
+                      _nextStep();
+                    },
+                    icon: const Icon(Icons.check_circle, size: 18),
+                    label: const Text('Подтвердить', style: TextStyle(fontSize: 13)),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
 
-          const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-          // Стрелки навигации
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Кнопка "Назад"
-              IconButton.outlined(
-                onPressed: _currentStep > 0 ? _previousStep : null,
-                icon: const Icon(Icons.arrow_back),
-                iconSize: 28,
-                style: IconButton.styleFrom(
-                  padding: const EdgeInsets.all(16),
-                  shape: const CircleBorder(),
-                ),
-              ),
-
-              // Индикатор шагов (точки)
-              Row(
-                children: List.generate(
-                  widget.steps.length > 5 ? 5 : widget.steps.length,
-                  (index) {
-                    final displayIndex = widget.steps.length > 5
-                        ? (_currentStep < 2
-                            ? index
-                            : _currentStep > widget.steps.length - 3
-                                ? widget.steps.length - 5 + index
-                                : _currentStep - 2 + index)
-                        : index;
-
-                    return Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
-                      width: displayIndex == _currentStep ? 12 : 8,
-                      height: displayIndex == _currentStep ? 12 : 8,
-                      decoration: BoxDecoration(
-                        color: displayIndex == _currentStep ? Colors.teal : Colors.grey[300],
-                        shape: BoxShape.circle,
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              // Кнопка "Вперёд" или "Завершить"
-              if (isLastStep)
-                ElevatedButton.icon(
-                  onPressed: widget.onComplete, // FIXED: Allow completion without all steps done
-                  icon: const Icon(Icons.check, size: 20),
-                  label: const Text('Завершить'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                  ),
-                )
-              else
+            // Стрелки навигации
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Кнопка "Назад"
                 IconButton.outlined(
-                  onPressed: _nextStep,
-                  icon: const Icon(Icons.arrow_forward),
-                  iconSize: 28,
+                  onPressed: _currentStep > 0 ? _previousStep : null,
+                  icon: const Icon(Icons.arrow_back),
+                  iconSize: 24,
                   style: IconButton.styleFrom(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
                     shape: const CircleBorder(),
                   ),
                 ),
-            ],
-          ),
-        ],
+
+                // Индикатор шагов (точки)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(
+                    widget.steps.length > 5 ? 5 : widget.steps.length,
+                    (index) {
+                      final displayIndex = widget.steps.length > 5
+                          ? (_currentStep < 2
+                              ? index
+                              : _currentStep > widget.steps.length - 3
+                                  ? widget.steps.length - 5 + index
+                                  : _currentStep - 2 + index)
+                          : index;
+
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: displayIndex == _currentStep ? 10 : 6,
+                        height: displayIndex == _currentStep ? 10 : 6,
+                        decoration: BoxDecoration(
+                          color: displayIndex == _currentStep ? Colors.teal : Colors.grey[300],
+                          shape: BoxShape.circle,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                // Кнопка "Вперёд" или "Завершить"
+                if (isLastStep)
+                  ElevatedButton.icon(
+                    onPressed: widget.onComplete,
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Завершить', style: TextStyle(fontSize: 13)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                    ),
+                  )
+                else
+                  IconButton.outlined(
+                    onPressed: _nextStep,
+                    icon: const Icon(Icons.arrow_forward),
+                    iconSize: 24,
+                    style: IconButton.styleFrom(
+                      padding: const EdgeInsets.all(12),
+                      shape: const CircleBorder(),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

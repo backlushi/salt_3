@@ -16,7 +16,7 @@ class ProductCard extends ConsumerWidget {
 
     return ListTile(
       title: Text(
-        '${product.name} — ${product.quantity} г',
+        '${product.name} — ${product.displayQuantityString}',
         style: TextStyle(color: isExpired ? Colors.red : null),
       ),
       subtitle: Text('Зона: ${zoneLabel(product.zone)}${product.expirationDate != null ? ', Истекает: ${product.expirationDate!.toIso8601String().split('T')[0]}' : ''}'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salt_on_kitchen/core/models/product_model.dart';
 import 'package:salt_on_kitchen/core/providers/dio_provider.dart';
+import 'package:salt_on_kitchen/presentation/widgets/add_product_modal.dart';
 
 final inventoryProvider = StateNotifierProvider<InventoryNotifier, InventoryState>((ref) {
   return InventoryNotifier(ref);
@@ -115,11 +116,14 @@ class InventoryScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 24),
                           ElevatedButton.icon(
-                            onPressed: () {
-                              // TODO: Открыть модалку добавления продукта
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('Функция добавления в разработке')),
+                            onPressed: () async {
+                              await showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (_) => const AddProductModal(),
                               );
+                              ref.read(inventoryProvider.notifier).fetchInventory();
                             },
                             icon: const Icon(Icons.add),
                             label: const Text('Добавить продукт'),
@@ -144,11 +148,14 @@ class InventoryScreen extends ConsumerWidget {
                       ),
                     ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          // TODO: Открыть модалку добавления продукта
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Функция добавления в разработке')),
+        onPressed: () async {
+          await showModalBottomSheet(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: Colors.transparent,
+            builder: (_) => const AddProductModal(),
           );
+          ref.read(inventoryProvider.notifier).fetchInventory();
         },
         backgroundColor: Colors.teal,
         child: const Icon(Icons.add),
@@ -179,7 +186,7 @@ class InventoryScreen extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 4),
-            Text('${product.quantity} ${product.unit}'),
+            Text(product.displayQuantityString),
             if (product.expirationDate != null)
               Text(
                 'Срок: ${_formatDate(product.expirationDate!)}',

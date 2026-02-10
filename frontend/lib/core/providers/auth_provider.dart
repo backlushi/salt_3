@@ -44,6 +44,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
         final tokenService = ref.read(tokenServiceProvider);
         await tokenService.setToken(token);
+        await tokenService.setUserEmail(email);
 
         // FIXED: Save refresh_token for auto-refresh
         if (refreshToken != null) {
@@ -51,7 +52,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }
 
         // Notify router auth state changed
-        await ref.read(authStateNotifierProvider).login();
+        ref.read(authStateNotifierProvider).login();
 
         // Analytics: log login event and set user ID
         final analytics = ref.read(analyticsServiceProvider);
@@ -107,12 +108,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
           // Backend returned tokens directly
           final tokenService = ref.read(tokenServiceProvider);
           await tokenService.setToken(token);
+          await tokenService.setUserEmail(email);
           if (refreshToken != null) {
             await tokenService.setRefreshToken(refreshToken);
           }
 
           // Notify router auth state changed
-          await ref.read(authStateNotifierProvider).login();
+          ref.read(authStateNotifierProvider).login();
 
           // Analytics: log registration event
           final analytics = ref.read(analyticsServiceProvider);

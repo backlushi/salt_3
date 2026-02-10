@@ -34,6 +34,12 @@ dependencies:
   url_launcher: ^6.3.1
   # Share - для отправки списка покупок в Telegram и другие мессенджеры
   share_plus: ^10.1.4
+  # Кэширование изображений для быстрой загрузки
+  cached_network_image: ^3.3.1
+  # Shadcn UI для современного дизайна
+  shadcn_ui: ^0.45.2
+  # QR-код сканер для считывания чеков
+  mobile_scanner: ^6.0.2
 
 dev_dependencies:
   flutter_test:

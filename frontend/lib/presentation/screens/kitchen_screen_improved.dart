@@ -186,7 +186,7 @@ class KitchenScreenImproved extends ConsumerWidget {
           child: ListTile(
             leading: const Icon(Icons.inventory_2, color: Colors.teal),
             title: Text(product.name),
-            subtitle: Text('${product.quantity} ${product.unit}${dateStr.isNotEmpty ? ' • $dateStr' : ''}'),
+            subtitle: Text('${product.displayQuantityString}${dateStr.isNotEmpty ? ' • $dateStr' : ''}'),
             trailing: IconButton(
               icon: const Icon(Icons.delete, color: Colors.red),
               onPressed: () => ref.read(inventoryProvider.notifier).deleteProduct(product.id),
@@ -233,7 +233,7 @@ class KitchenScreenImproved extends ConsumerWidget {
                   margin: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
                     title: Text(product.name),
-                    subtitle: Text('${product.quantity} ${product.unit}${dateStr.isNotEmpty ? ' • $dateStr' : ''}'),
+                    subtitle: Text('${product.displayQuantityString}${dateStr.isNotEmpty ? ' • $dateStr' : ''}'),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete, color: Colors.red),
                       onPressed: () => ref.read(inventoryProvider.notifier).deleteProduct(product.id),

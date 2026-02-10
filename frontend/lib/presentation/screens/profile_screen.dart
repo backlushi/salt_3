@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:salt_on_kitchen/core/providers/auth_provider.dart';
+import 'package:salt_on_kitchen/core/providers/token_service_provider.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -12,8 +14,23 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _isLoading = false;
+  String _userEmail = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserEmail();
+  }
+
+  Future<void> _loadUserEmail() async {
+    final email = await ref.read(tokenServiceProvider).getUserEmail();
+    if (mounted && email != null) {
+      setState(() => _userEmail = email);
+    }
+  }
 
   Future<void> _handleLogout() async {
+    final shadTheme = ShadTheme.of(context);
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -63,7 +80,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
 
     if (shouldClear == true && mounted) {
-      // TODO: Реализовать очистку кэша
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Кэш очищен')),
       );
@@ -72,14 +88,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final shadTheme = ShadTheme.of(context);
+
     return Scaffold(
+      backgroundColor: shadTheme.colorScheme.background,
       appBar: AppBar(
-        title: const Text('Профиль'),
+        title: Text('Профиль', style: shadTheme.textTheme.h4),
         elevation: 0,
         backgroundColor: Colors.transparent,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator(color: shadTheme.colorScheme.primary))
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -87,176 +106,80 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 Center(
                   child: Column(
                     children: [
-                      CircleAvatar(
-                        radius: 50,
-                        backgroundColor: Colors.teal[100],
-                        child: Icon(
-                          Icons.person,
-                          size: 60,
-                          color: Colors.teal[700],
-                        ),
+                      ShadAvatar(
+                        'https://ui-avatars.com/api/?name=User&background=0D9488&color=fff&size=100',
+                        size: const Size(80, 80),
+                        placeholder: Icon(Icons.person, size: 40, color: shadTheme.colorScheme.primaryForeground),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
-                        'Пользователь',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      Text('Пользователь', style: shadTheme.textTheme.h3),
                       const SizedBox(height: 4),
                       Text(
-                        'newuser@example.com',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.grey[600],
-                        ),
+                        _userEmail.isNotEmpty ? _userEmail : 'Загрузка...',
+                        style: shadTheme.textTheme.muted,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
 
                 // Раздел: Мой контент
-                const Text(
-                  'МОЙ КОНТЕНТ',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                ),
+                Text('МОЙ КОНТЕНТ', style: shadTheme.textTheme.muted.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
-                _buildMenuTile(
-                  icon: Icons.favorite,
-                  title: 'Избранные рецепты',
-                  subtitle: 'Рецепты, сохраненные в избранное',
-                  onTap: () => context.push('/favorites'),
+                ShadTooltip(
+                  builder: (context) => const Text('Рецепты, сохраненные в избранное'),
+                  child: _buildMenuCard(shadTheme, Icons.favorite, 'Избранные рецепты', 'Ваши любимые рецепты', () => context.push('/favorites')),
                 ),
-                _buildMenuTile(
-                  icon: Icons.history,
-                  title: 'История приготовлений',
-                  subtitle: 'Рецепты, которые вы уже готовили',
-                  onTap: () => context.push('/history'),
+                ShadTooltip(
+                  builder: (context) => const Text('Рецепты, которые вы уже готовили'),
+                  child: _buildMenuCard(shadTheme, Icons.history, 'История приготовлений', 'Что вы уже готовили', () => context.push('/history')),
                 ),
-                _buildMenuTile(
-                  icon: Icons.inventory_2,
-                  title: 'Мой инвентарь',
-                  subtitle: 'Продукты на кухне',
-                  onTap: () => context.push('/inventory'),
+                ShadTooltip(
+                  builder: (context) => const Text('Все продукты, которые есть на вашей кухне'),
+                  child: _buildMenuCard(shadTheme, Icons.inventory_2, 'Мой инвентарь', 'Продукты на кухне', () => context.push('/inventory')),
                 ),
-                _buildMenuTile(
-                  icon: Icons.shopping_cart,
-                  title: 'Список покупок',
-                  subtitle: 'Продукты для покупки',
-                  onTap: () => context.push('/shopping-list'),
+                ShadTooltip(
+                  builder: (context) => const Text('Создайте список и поделитесь через мессенджер'),
+                  child: _buildMenuCard(shadTheme, Icons.shopping_cart, 'Список покупок', 'Продукты для покупки', () => context.push('/shopping-list')),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 // Раздел: Настройки
-                const Text(
-                  'НАСТРОЙКИ',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                ),
+                Text('НАСТРОЙКИ', style: shadTheme.textTheme.muted.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
-                _buildMenuTile(
-                  icon: Icons.notifications,
-                  title: 'Уведомления',
-                  subtitle: 'Управление уведомлениями',
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Функция в разработке')),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  icon: Icons.edit_note,
-                  title: 'Анкета',
-                  subtitle: 'Магазин, доставка, предпочтения',
-                  onTap: () => context.push('/settings'),
-                ),
-                _buildMenuTile(
-                  icon: Icons.tune,
-                  title: 'Режим приложения',
-                  subtitle: 'Пользовательский / Продвинутый',
-                  onTap: () => context.push('/settings'),
-                ),
-                _buildMenuTile(
-                  icon: Icons.language,
-                  title: 'Язык',
-                  subtitle: 'Русский',
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Функция в разработке')),
-                    );
-                  },
-                ),
-                const SizedBox(height: 24),
+                _buildMenuCard(shadTheme, Icons.notifications, 'Уведомления', 'Управление уведомлениями', () {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Функция в разработке')));
+                }),
+                _buildMenuCard(shadTheme, Icons.edit_note, 'Анкета', 'Магазин, доставка, предпочтения', () => context.push('/settings')),
+                _buildMenuCard(shadTheme, Icons.tune, 'Режим приложения', 'Пользовательский / Продвинутый', () => context.push('/settings')),
+                const SizedBox(height: 20),
 
                 // Раздел: О приложении
-                const Text(
-                  'О ПРИЛОЖЕНИИ',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                ),
+                Text('О ПРИЛОЖЕНИИ', style: shadTheme.textTheme.muted.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 8),
-                _buildMenuTile(
-                  icon: Icons.info,
-                  title: 'О приложении',
-                  subtitle: 'Версия 1.0.0',
-                  onTap: () {
-                    showAboutDialog(
-                      context: context,
-                      applicationName: 'Соль на кухне',
-                      applicationVersion: '1.0.0',
-                      applicationIcon: const Icon(Icons.restaurant_menu, size: 48),
-                      children: [
-                        const Text('Ваш умный кухонный помощник'),
-                      ],
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  icon: Icons.help,
-                  title: 'Помощь и FAQ',
-                  subtitle: 'Часто задаваемые вопросы',
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Функция в разработке')),
-                    );
-                  },
-                ),
-                _buildMenuTile(
-                  icon: Icons.privacy_tip,
-                  title: 'Политика конфиденциальности',
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Функция в разработке')),
-                    );
-                  },
-                ),
-                const SizedBox(height: 32),
+                _buildMenuCard(shadTheme, Icons.info, 'О приложении', 'Версия 1.0.0', () {
+                  showAboutDialog(
+                    context: context,
+                    applicationName: 'Соль на кухне',
+                    applicationVersion: '1.0.0',
+                    applicationIcon: const Icon(Icons.restaurant_menu, size: 48),
+                    children: [const Text('Ваш умный кухонный помощник')],
+                  );
+                }),
+                _buildMenuCard(shadTheme, Icons.help, 'Помощь и FAQ', 'Часто задаваемые вопросы', () {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Функция в разработке')));
+                }),
+                const SizedBox(height: 24),
 
                 // Кнопка выхода
-                ElevatedButton.icon(
+                ShadButton.destructive(
                   onPressed: _handleLogout,
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Выйти из аккаунта'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.red,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                  size: ShadButtonSize.lg,
+                  leading: const Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: Icon(Icons.logout, size: 18),
                   ),
+                  child: const Text('Выйти из аккаунта'),
                 ),
                 const SizedBox(height: 32),
               ],
@@ -264,20 +187,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Widget _buildMenuTile({
-    required IconData icon,
-    required String title,
-    String? subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: Icon(icon, color: Colors.teal),
-        title: Text(title),
-        subtitle: subtitle != null ? Text(subtitle) : null,
-        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-        onTap: onTap,
+  Widget _buildMenuCard(ShadThemeData shadTheme, IconData icon, String title, String subtitle, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ShadCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: Icon(icon, color: shadTheme.colorScheme.primary),
+          title: Text(title, style: shadTheme.textTheme.small.copyWith(fontWeight: FontWeight.w500)),
+          subtitle: Text(subtitle, style: shadTheme.textTheme.muted.copyWith(fontSize: 12)),
+          trailing: Icon(Icons.chevron_right, color: shadTheme.colorScheme.mutedForeground, size: 20),
+          onTap: onTap,
+        ),
       ),
     );
   }

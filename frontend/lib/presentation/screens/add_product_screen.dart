@@ -53,7 +53,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
   final _nameController = TextEditingController();
   final _quantityController = TextEditingController(text: '1');
   String _selectedUnit = 'г';
-  StorageZone _selectedZone = StorageZone.fridge;
+  StorageZone _selectedZone = StorageZone.unassigned;
   bool _isLoading = false;
   stt.SpeechToText? _speech;
   bool _isListening = false;
@@ -244,14 +244,13 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // FIXED: Convert to grams
-      final quantityInGrams = _convertToGrams(quantity, _selectedUnit, name);
-
+      // SHADOW CONVERSION: Send original unit to backend, backend converts internally
+      // This allows display_quantity to show "2 шт" instead of "300 г"
       final product = Product(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         name: name,
-        quantity: quantityInGrams,
-        unit: 'г', // Always store in grams
+        quantity: quantity, // Original quantity (e.g., 2)
+        unit: _selectedUnit, // Original unit (e.g., 'шт') - backend will convert to grams
         zone: _selectedZone,
       );
 
@@ -260,7 +259,7 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$name добавлен (${quantityInGrams.toStringAsFixed(0)} г)')),
+          SnackBar(content: Text('$name добавлен (${quantity.toStringAsFixed(quantity == quantity.truncate() ? 0 : 1)} $_selectedUnit)')),
         );
         Navigator.of(context).pop(true); // Return true to indicate success
       }
@@ -337,25 +336,6 @@ class _AddProductScreenState extends ConsumerState<AddProductScreen> {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<StorageZone>(
-                    value: _selectedZone,
-                    decoration: const InputDecoration(
-                      labelText: 'Зона хранения',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: StorageZone.values.map((zone) {
-                      return DropdownMenuItem(
-                        value: zone,
-                        child: Text(Product.zoneLabel(zone)),
-                      );
-                    }).toList(),
-                    onChanged: (value) {
-                      if (value != null) {
-                        setState(() => _selectedZone = value);
-                      }
-                    },
                   ),
                   const SizedBox(height: 24),
                   // FIXED: Voice input button

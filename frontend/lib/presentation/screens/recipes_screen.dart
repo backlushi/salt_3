@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:salt_on_kitchen/core/models/recipe_model.dart';
 import 'package:salt_on_kitchen/core/providers/dio_provider.dart';
 import 'package:go_router/go_router.dart';
@@ -9,10 +11,8 @@ final recipeFeedsProvider = FutureProvider.autoDispose<Map<String, List<Recipe>>
   return await apiService.fetchRecipeFeeds();
 });
 
-// FIXED: Provider to track selected recipe ID
 final selectedRecipeIdProvider = StateProvider<String?>((ref) => null);
 
-// NEW: Provider for favorite recipe IDs
 final favoriteRecipeIdsProvider = StateNotifierProvider<FavoriteRecipeIdsNotifier, Set<String>>((ref) {
   return FavoriteRecipeIdsNotifier(ref);
 });
@@ -55,8 +55,7 @@ class FavoriteRecipeIdsNotifier extends StateNotifier<Set<String>> {
   bool isFavorite(String recipeId) => state.contains(recipeId);
 }
 
-/// Бесконечный скролл для ленты рецептов
-/// При свайпе вправо подгружается следующий рецепт: R1,R2,R3 -> R1,R2,R3,R4 -> ...
+/// Экран рецептов - помещается на экране без вертикального скролла
 class RecipesScreen extends ConsumerStatefulWidget {
   const RecipesScreen({super.key});
 
@@ -65,19 +64,13 @@ class RecipesScreen extends ConsumerStatefulWidget {
 }
 
 class _RecipesScreenState extends ConsumerState<RecipesScreen> {
-  // Динамические списки рецептов для каждой ленты
   List<Recipe> _bestMatchesRecipes = [];
   List<Recipe> _recommendationsRecipes = [];
-
-  // Флаги загрузки для каждой ленты
   bool _isLoadingBestMatches = false;
   bool _isLoadingRecommendations = false;
-
-  // Флаги "больше нет рецептов"
   bool _noMoreBestMatches = false;
   bool _noMoreRecommendations = false;
 
-  // ScrollController для каждой ленты
   final ScrollController _bestMatchesController = ScrollController();
   final ScrollController _recommendationsController = ScrollController();
 
@@ -97,32 +90,37 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     super.dispose();
   }
 
-  /// Детекция свайпа вправо до конца списка best_matches
   void _onBestMatchesScroll() {
     if (_isLoadingBestMatches || _noMoreBestMatches) return;
-
     final maxScroll = _bestMatchesController.position.maxScrollExtent;
     final currentScroll = _bestMatchesController.position.pixels;
-
-    // Загружаем когда осталось 100 пикселей до конца
-    if (currentScroll >= maxScroll - 100) {
+    // FIXED: Load more when near end OR if content doesn't fill screen (maxScroll small)
+    if (currentScroll >= maxScroll - 200 || maxScroll < 100) {
       _loadMoreRecipes('best_matches');
     }
   }
 
-  /// Детекция свайпа вправо до конца списка recommendations
   void _onRecommendationsScroll() {
     if (_isLoadingRecommendations || _noMoreRecommendations) return;
-
     final maxScroll = _recommendationsController.position.maxScrollExtent;
     final currentScroll = _recommendationsController.position.pixels;
-
-    if (currentScroll >= maxScroll - 100) {
+    // FIXED: Load more when near end OR if content doesn't fill screen
+    if (currentScroll >= maxScroll - 200 || maxScroll < 100) {
       _loadMoreRecipes('recommendations');
     }
   }
 
-  /// Подгрузка следующего рецепта для ленты
+  // FIXED: Auto-load more recipes if initial batch is too small
+  void _checkAndLoadMoreIfNeeded() {
+    // If we have few recipes, try loading more
+    if (_bestMatchesRecipes.length < 5 && !_isLoadingBestMatches && !_noMoreBestMatches) {
+      _loadMoreRecipes('best_matches');
+    }
+    if (_recommendationsRecipes.length < 5 && !_isLoadingRecommendations && !_noMoreRecommendations) {
+      _loadMoreRecipes('recommendations');
+    }
+  }
+
   Future<void> _loadMoreRecipes(String feedType) async {
     if (feedType == 'best_matches') {
       if (_isLoadingBestMatches || _noMoreBestMatches) return;
@@ -134,23 +132,19 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
 
     try {
       final apiService = ref.read(apiServiceProvider);
-
-      // Собираем ID уже показанных рецептов
       final excludeIds = feedType == 'best_matches'
           ? _bestMatchesRecipes.map((r) => r.id).toList()
           : _recommendationsRecipes.map((r) => r.id).toList();
 
-      // Загружаем 1 новый рецепт
       final newRecipes = await apiService.fetchNextRecipes(
         feed: feedType,
         excludeIds: excludeIds,
-        limit: 1,
+        limit: 3, // FIXED: Load 3 recipes at a time for smoother scrolling
       );
 
       if (!mounted) return;
 
       if (newRecipes.isEmpty) {
-        // Больше рецептов нет
         setState(() {
           if (feedType == 'best_matches') {
             _noMoreBestMatches = true;
@@ -159,7 +153,6 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
           }
         });
       } else {
-        // Добавляем новый рецепт в конец списка
         setState(() {
           if (feedType == 'best_matches') {
             _bestMatchesRecipes = [..._bestMatchesRecipes, ...newRecipes];
@@ -189,53 +182,16 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     final selectedRecipeId = ref.watch(selectedRecipeIdProvider);
     final favoriteIds = ref.watch(favoriteRecipeIdsProvider);
 
+    final shadTheme = ShadTheme.of(context);
     return Scaffold(
+      backgroundColor: shadTheme.colorScheme.background,
       appBar: AppBar(
-        title: const Text('Рецепты'),
+        title: Text('Рецепты', style: shadTheme.textTheme.h4),
         elevation: 0,
         backgroundColor: Colors.transparent,
-      ),
-      body: feedsAsync.when(
-        data: (feeds) {
-          // Инициализируем локальные списки из feeds (только при первой загрузке)
-          final backendBestMatches = (feeds['best_matches'] as List<dynamic>?)?.cast<Recipe>() ?? [];
-          final backendRecommendations = (feeds['recommendations'] as List<dynamic>?)?.cast<Recipe>() ?? [];
-
-          // Если локальные списки пустые - инициализируем из backend
-          if (_bestMatchesRecipes.isEmpty && backendBestMatches.isNotEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                setState(() {
-                  _bestMatchesRecipes = backendBestMatches;
-                });
-              }
-            });
-          }
-          if (_recommendationsRecipes.isEmpty && backendRecommendations.isNotEmpty) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                setState(() {
-                  _recommendationsRecipes = backendRecommendations;
-                });
-              }
-            });
-          }
-
-          // Используем локальные списки если они есть, иначе backend
-          final bestMatches = _bestMatchesRecipes.isNotEmpty ? _bestMatchesRecipes : backendBestMatches;
-          final recommendations = _recommendationsRecipes.isNotEmpty ? _recommendationsRecipes : backendRecommendations;
-
-          // Синхронизируем selected_recipe_id из backend ответа
-          final backendSelectedId = feeds['selected_recipe_id'] as String?;
-          if (backendSelectedId != null && backendSelectedId != selectedRecipeId) {
-            Future.microtask(() {
-              ref.read(selectedRecipeIdProvider.notifier).state = backendSelectedId;
-            });
-          }
-
-          return RefreshIndicator(
-            onRefresh: () async {
-              // При pull-to-refresh сбрасываем локальные списки
+        actions: [
+          ShadButton.ghost(
+            onPressed: () {
               setState(() {
                 _bestMatchesRecipes = [];
                 _recommendationsRecipes = [];
@@ -244,16 +200,56 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
               });
               ref.invalidate(recipeFeedsProvider);
             },
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Лента 1: Подходящие по ингредиентам
-                  _buildFeedSection(
+            child: const Icon(Icons.refresh, size: 20),
+          ),
+        ],
+      ),
+      body: feedsAsync.when(
+        data: (feeds) {
+          final backendBestMatches = (feeds['best_matches'] as List<dynamic>?)?.cast<Recipe>() ?? [];
+          final backendRecommendations = (feeds['recommendations'] as List<dynamic>?)?.cast<Recipe>() ?? [];
+
+          if (_bestMatchesRecipes.isEmpty && backendBestMatches.isNotEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() => _bestMatchesRecipes = backendBestMatches);
+                // FIXED: Auto-load more if initial batch is small
+                _checkAndLoadMoreIfNeeded();
+              }
+            });
+          }
+          if (_recommendationsRecipes.isEmpty && backendRecommendations.isNotEmpty) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() => _recommendationsRecipes = backendRecommendations);
+                // FIXED: Auto-load more if initial batch is small
+                _checkAndLoadMoreIfNeeded();
+              }
+            });
+          }
+
+          final bestMatches = _bestMatchesRecipes.isNotEmpty ? _bestMatchesRecipes : backendBestMatches;
+          final recommendations = _recommendationsRecipes.isNotEmpty ? _recommendationsRecipes : backendRecommendations;
+
+          final backendSelectedId = feeds['selected_recipe_id'] as String?;
+          if (backendSelectedId != null && backendSelectedId != selectedRecipeId) {
+            Future.microtask(() {
+              ref.read(selectedRecipeIdProvider.notifier).state = backendSelectedId;
+            });
+          }
+
+          // Две ленты на полэкрана каждая, без вертикального скролла
+          // Горизонтальный свайп работает независимо для каждой ленты
+          return SafeArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Лента 1: Подходящие рецепты (верхняя половина)
+                Expanded(
+                  child: _buildFeedSection(
                     context,
                     ref,
-                    title: 'Подходящие рецепты',
+                    title: 'Подходящие',
                     subtitle: 'По вашим продуктам',
                     recipes: bestMatches,
                     showIngredientMatch: true,
@@ -262,17 +258,23 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                     favoriteIds: favoriteIds,
                     scrollController: _bestMatchesController,
                     isLoading: _isLoadingBestMatches,
-                    noMore: _noMoreBestMatches,
                   ),
+                ),
 
-                  const SizedBox(height: 24),
+                // Разделитель между лентами
+                Container(
+                  height: 1,
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  color: Colors.grey[200],
+                ),
 
-                  // Лента 2: Рекомендации на основе истории
-                  _buildFeedSection(
+                // Лента 2: Рекомендации (нижняя половина)
+                Expanded(
+                  child: _buildFeedSection(
                     context,
                     ref,
                     title: 'Рекомендации',
-                    subtitle: 'На основе ваших предпочтений',
+                    subtitle: 'На основе предпочтений',
                     recipes: recommendations,
                     showIngredientMatch: false,
                     selectedRecipeId: selectedRecipeId,
@@ -280,37 +282,29 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                     favoriteIds: favoriteIds,
                     scrollController: _recommendationsController,
                     isLoading: _isLoadingRecommendations,
-                    noMore: _noMoreRecommendations,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => Center(child: CircularProgressIndicator(color: shadTheme.colorScheme.primary)),
         error: (err, _) => Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                ShadAlert.destructive(
+                  icon: const Icon(Icons.error_outline, size: 20),
+                  title: const Text('Ошибка загрузки'),
+                  description: Text(err.toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
+                ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Ошибка загрузки рецептов',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  err.toString(),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey[600]),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton.icon(
+                ShadButton.outline(
                   onPressed: () => ref.invalidate(recipeFeedsProvider),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Повторить'),
+                  leading: const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.refresh, size: 18)),
+                  child: const Text('Повторить'),
                 ),
               ],
             ),
@@ -332,46 +326,41 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     required Set<String> favoriteIds,
     required ScrollController scrollController,
     required bool isLoading,
-    required bool noMore,
   }) {
-    if (recipes.isEmpty) return const SizedBox.shrink();
+    final shadTheme = ShadTheme.of(context);
+    if (recipes.isEmpty) {
+      return Center(
+        child: Text('Нет рецептов', style: shadTheme.textTheme.muted),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Заголовок секции
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Row(
             children: [
-              Text(
-                title,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-              ),
+              Text(title, style: shadTheme.textTheme.h4),
+              const SizedBox(width: 8),
+              Text(subtitle, style: shadTheme.textTheme.muted.copyWith(fontSize: 13)),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 320,
+
+        // Горизонтальный список карточек
+        Expanded(
           child: ListView.builder(
             controller: scrollController,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            // +1 для индикатора загрузки
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             itemCount: recipes.length + (isLoading ? 1 : 0),
             itemBuilder: (context, index) {
-              // Индикатор загрузки в конце
               if (index == recipes.length) {
-                return Container(
-                  width: 60,
-                  alignment: Alignment.center,
-                  child: const CircularProgressIndicator(),
+                return const SizedBox(
+                  width: 50,
+                  child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 );
               }
 
@@ -382,21 +371,20 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
             },
           ),
         ),
-        // Индикатор "больше нет рецептов"
-        if (noMore)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'Все рецепты загружены',
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-            ),
-          ),
-        const SizedBox(height: 16),
       ],
     );
   }
 
-  Widget _buildRecipeCard(BuildContext context, WidgetRef ref, Recipe recipe, bool showMatch, bool isSelected, String feedType, bool isFavorite) {
+  Widget _buildRecipeCard(
+    BuildContext context,
+    WidgetRef ref,
+    Recipe recipe,
+    bool showMatch,
+    bool isSelected,
+    String feedType,
+    bool isFavorite,
+  ) {
+    final shadTheme = ShadTheme.of(context);
     final totalIngredients = recipe.availableIngredients.length +
         recipe.partialAvailableIngredients.length +
         recipe.missingIngredients.length;
@@ -406,54 +394,44 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
     return GestureDetector(
       onTap: () => context.push('/recipe/${recipe.id}'),
       child: Container(
-        width: 200,
-        margin: const EdgeInsets.only(right: 12),
-        child: Card(
-          clipBehavior: Clip.antiAlias,
-          color: isSelected ? Colors.green.withValues(alpha: 0.1) : null,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: isSelected ? Colors.green : Colors.green.withValues(alpha: 0.3),
-              width: isSelected ? 2.5 : 1.5,
-            ),
-          ),
+        width: 160,
+        margin: const EdgeInsets.only(right: 12, bottom: 8),
+        child: ShadCard(
+          padding: EdgeInsets.zero,
+          columnMainAxisAlignment: MainAxisAlignment.start,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Изображение
-              Stack(
-                children: [
-                  Image.network(
-                    recipe.imageUrl,
-                    height: 140,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      height: 140,
-                      color: Colors.grey[300],
-                      child: const Icon(Icons.restaurant, size: 60, color: Colors.grey),
+              Expanded(
+                flex: 3,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
+                      child: CachedNetworkImage(
+                        imageUrl: recipe.imageUrl,
+                        height: double.infinity,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        memCacheHeight: 300,
+                        memCacheWidth: 300,
+                        placeholder: (context, url) => Container(color: shadTheme.colorScheme.muted),
+                        errorWidget: (context, url, error) => Container(
+                          color: shadTheme.colorScheme.muted,
+                          child: Icon(Icons.restaurant, size: 40, color: shadTheme.colorScheme.mutedForeground),
+                        ),
+                      ),
                     ),
-                  ),
-                  // Favorite star button (top-left)
-                  Positioned(
-                    top: 4,
-                    left: 4,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(20),
+                    // Звёздочка избранного
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: GestureDetector(
                         onTap: () async {
                           try {
                             await ref.read(favoriteRecipeIdsProvider.notifier).toggle(recipe.id);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(isFavorite ? 'Удалено из избранного' : 'Добавлено в избранное'),
-                                  duration: const Duration(seconds: 1),
-                                ),
-                              );
-                            }
                           } catch (e) {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -463,115 +441,86 @@ class _RecipesScreenState extends ConsumerState<RecipesScreen> {
                           }
                         },
                         child: Container(
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.4),
+                            color: Colors.black.withOpacity(0.4),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
                             isFavorite ? Icons.star : Icons.star_border,
                             color: isFavorite ? Colors.amber : Colors.white,
-                            size: 22,
+                            size: 18,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  // Show "Готово" only if consumed within last 24 hours
-                  if (recipe.consumedAt != null &&
-                      DateTime.now().difference(recipe.consumedAt!).inHours < 24)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: Colors.green,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Text(
-                          'Готово',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
-                        ),
-                      ),
-                    ),
-                ],
+                  ],
+                ),
               ),
 
-              // Название и информация
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      recipe.title,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 8),
-                    if (showMatch && totalIngredients > 0)
+              // Информация
+              Expanded(
+                flex: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        'У вас есть $availableCount из $totalIngredients',
-                        style: const TextStyle(fontSize: 12, color: Colors.amber),
-                        maxLines: 1,
+                        recipe.title,
+                        style: shadTheme.textTheme.small.copyWith(fontWeight: FontWeight.w600),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    if (recipe.cooktime != null)
-                      Text(
-                        recipe.cooktime!,
-                        style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    const SizedBox(height: 8),
-                    // Select/Unselect button
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonal(
-                        onPressed: () async {
-                          try {
-                            final apiService = ref.read(apiServiceProvider);
-                            if (isSelected) {
-                              await apiService.unselectRecipe();
-                              ref.read(selectedRecipeIdProvider.notifier).state = null;
-                              ref.invalidate(recipeFeedsProvider);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Выбор отменён')),
-                                );
-                              }
-                            } else {
-                              await apiService.selectRecipe(recipe.id, feedType: feedType);
-                              ref.read(selectedRecipeIdProvider.notifier).state = recipe.id;
-                              ref.invalidate(recipeFeedsProvider);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Рецепт "${recipe.title}" выбран')),
-                                );
-                              }
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Ошибка: $e')),
-                              );
-                            }
-                          }
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: isSelected ? Colors.green : null,
-                          foregroundColor: isSelected ? Colors.white : null,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                      const Spacer(),
+                      if (showMatch && totalIngredients > 0)
+                        Text(
+                          '$availableCount из $totalIngredients',
+                          style: shadTheme.textTheme.muted.copyWith(fontSize: 11),
                         ),
-                        child: Text(
-                          isSelected ? 'Отменить выбор' : 'Выбрать',
-                          style: const TextStyle(fontSize: 12),
-                        ),
+                      const SizedBox(height: 6),
+                      // Кнопка выбора
+                      SizedBox(
+                        width: double.infinity,
+                        height: 28,
+                        child: isSelected
+                            ? ShadButton.secondary(
+                                onPressed: () async {
+                                  try {
+                                    final apiService = ref.read(apiServiceProvider);
+                                    await apiService.unselectRecipe();
+                                    ref.read(selectedRecipeIdProvider.notifier).state = null;
+                                    ref.invalidate(recipeFeedsProvider);
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e')));
+                                    }
+                                  }
+                                },
+                                size: ShadButtonSize.sm,
+                                backgroundColor: shadTheme.colorScheme.primary,
+                                foregroundColor: shadTheme.colorScheme.primaryForeground,
+                                child: const Text('Выбрано', style: TextStyle(fontSize: 11)),
+                              )
+                            : ShadButton.outline(
+                                onPressed: () async {
+                                  try {
+                                    final apiService = ref.read(apiServiceProvider);
+                                    await apiService.selectRecipe(recipe.id, feedType: feedType);
+                                    ref.read(selectedRecipeIdProvider.notifier).state = recipe.id;
+                                    ref.invalidate(recipeFeedsProvider);
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ошибка: $e')));
+                                    }
+                                  }
+                                },
+                                size: ShadButtonSize.sm,
+                                child: const Text('Выбрать', style: TextStyle(fontSize: 11)),
+                              ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],

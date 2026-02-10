@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:salt_on_kitchen/core/models/recipe_model.dart';
 import 'package:salt_on_kitchen/core/providers/dio_provider.dart';
 
@@ -34,12 +35,17 @@ class RecipeCardImproved extends ConsumerWidget {
                 children: [
                   ClipRRect(
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                    child: Image.network(
-                      recipe.imageUrl,
+                    child: CachedNetworkImage(
+                      imageUrl: recipe.imageUrl,
                       height: 140,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
+                      placeholder: (context, url) => Container(
+                        height: 140,
+                        color: Colors.grey[200],
+                        child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      ),
+                      errorWidget: (context, url, error) => Container(
                         height: 140,
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -50,30 +56,35 @@ class RecipeCardImproved extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          recipe.title,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 8),
-                        ElevatedButton(
-                          onPressed: recipe.canCook ? onTap : null, // По ТЗ — "Сделать" ведёт в деталь
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: recipe.canCook ? Colors.teal : Colors.grey,
-                            minimumSize: const Size(double.infinity, 36),
+                  // Используем Expanded чтобы занять оставшееся пространство
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            recipe.title,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          child: Text(
-                            recipe.canCook ? 'Сделать' : 'Недостающие',
-                            style: const TextStyle(fontSize: 12),
+                          const Spacer(),
+                          ElevatedButton(
+                            onPressed: recipe.canCook ? onTap : null,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: recipe.canCook ? Colors.teal : Colors.grey,
+                              minimumSize: const Size(double.infinity, 32),
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                            ),
+                            child: Text(
+                              recipe.canCook ? 'Сделать' : 'Недостающие',
+                              style: const TextStyle(fontSize: 11),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
