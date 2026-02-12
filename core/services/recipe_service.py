@@ -417,7 +417,7 @@ class RecipeService:
             "selected_recipe_id": selected_recipe_id  # ✅ Для Flutter
         }
 
-    async def recommend_recipes(self, user_id: str, limit: int, session: Session, use_fallback: bool = True, allow_partial: bool = True) -> List[Dict]:
+    async def recommend_recipes(self, user_id: str, limit: int, session: Session, use_fallback: bool = True, allow_partial: bool = True, meal_type: str = None) -> List[Dict]:
         """
         ПЕРЕПИСАНО: Рекомендации на основе MERGED inventory + PARTIAL QUANTITY matching.
 
@@ -455,6 +455,17 @@ class RecipeService:
 
         # НОВОЕ: Исключаем недавно приготовленные
         recipes = [r for r in all_recipes if r.id not in recently_cooked_ids]
+
+        # НОВОЕ: Фильтр по meal_type (breakfast, lunch, dinner, dessert)
+        # Обед и ужин взаимозаменяемы — это основные блюда
+        if meal_type:
+            if meal_type in ('lunch', 'dinner'):
+                # Обед/ужин: показываем оба + NULL (без тега)
+                recipes = [r for r in recipes if r.meal_type in ('lunch', 'dinner') or r.meal_type is None]
+            else:
+                # Завтрак/десерт: только свой тег + NULL
+                recipes = [r for r in recipes if r.meal_type == meal_type or r.meal_type is None]
+            logger.debug(f"Filtered by meal_type={meal_type}: {len(recipes)} recipes")
 
         scored_recipes = []
         for recipe in recipes:

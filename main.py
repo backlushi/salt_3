@@ -326,9 +326,9 @@ async def get_recipe_feeds(user: User = Depends(get_current_user), db: Session =
     return feeds
 
 @app.get("/recipes/recommend")
-async def recommend_recipes(limit: int = 5, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    logger.debug(f"Fetching recommendations for user: {user.id}")
-    recipes = await recipe_service.recommend_recipes(user.id, limit, db)
+async def recommend_recipes(limit: int = 5, meal_type: str = None, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    logger.debug(f"Fetching recommendations for user: {user.id}, meal_type: {meal_type}")
+    recipes = await recipe_service.recommend_recipes(user.id, limit, db, meal_type=meal_type)
     return recipes
 
 @app.get("/recipes/dish_of_the_day")

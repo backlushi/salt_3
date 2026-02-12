@@ -91,7 +91,8 @@ class RecipeRepository:
                 cooktime=r.cooktime,
                 tags=tags_list,
                 note=r.note,
-                image_url=r.image_url
+                image_url=r.image_url,
+                meal_type=r.meal_type,
             ))
 
         logger.debug(f"Retrieved {len(recipes)} recipes")
@@ -161,5 +162,6 @@ class RecipeRepository:
             cooktime=db_recipe.cooktime,
             tags=tags_list,
             note=db_recipe.note,
-            image_url=db_recipe.image_url
+            image_url=db_recipe.image_url,
+            meal_type=db_recipe.meal_type,
         )

@@ -16,6 +16,7 @@ class Recipe(Base):
     note = Column(Text, nullable=True)
     image_url = Column(String, nullable=True)
     is_dessert = Column(Boolean, default=False)  # NEW: Флаг десерта для быстрого поиска
+    meal_type = Column(String, nullable=True)  # breakfast, lunch, dinner, dessert, any
 
     # Связи
     ingredients = relationship("RecipeIngredient", back_populates="recipe", cascade="all, delete-orphan")

@@ -28,6 +28,7 @@ class Recipe(BaseModel):
     tags: Optional[List[str]] = []
     note: Optional[str] = None
     image_url: Optional[str] = None
+    meal_type: Optional[str] = None  # breakfast, lunch, dinner, dessert
 
     class Config:
         extra = "allow"
