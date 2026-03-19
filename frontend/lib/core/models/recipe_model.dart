@@ -16,7 +16,22 @@ class Recipe {
   final List<String> tags;
   final bool? canCookPartial; // ADDED: can cook with partial ingredients
   final DateTime? consumedAt; // ADDED: last consumed timestamp for 24h "Done" badge
+
+  // КБЖУ (на всё блюдо)
+  final double? kbzhuCalories;
+  final double? kbzhuProtein;
+  final double? kbzhuFat;
+  final double? kbzhuCarbs;
+  final int? kbzhuServings;
+
   bool get canCook => missingIngredients.isEmpty;
+  bool get hasKbzhu => kbzhuCalories != null;
+
+  int get _servings => kbzhuServings ?? 4;
+  double? get caloriesPerServing => kbzhuCalories != null ? kbzhuCalories! / _servings : null;
+  double? get proteinPerServing  => kbzhuProtein  != null ? kbzhuProtein!  / _servings : null;
+  double? get fatPerServing      => kbzhuFat      != null ? kbzhuFat!      / _servings : null;
+  double? get carbsPerServing    => kbzhuCarbs    != null ? kbzhuCarbs!    / _servings : null;
 
   Recipe({
     required this.id,
@@ -33,6 +48,11 @@ class Recipe {
     this.tags = const [],
     this.canCookPartial, // ADDED
     this.consumedAt, // ADDED
+    this.kbzhuCalories,
+    this.kbzhuProtein,
+    this.kbzhuFat,
+    this.kbzhuCarbs,
+    this.kbzhuServings,
   });
 
   factory Recipe.fromJson(Map<String, dynamic> json) {
@@ -127,6 +147,11 @@ class Recipe {
       tags: parsedTags,
       canCookPartial: json['canCookPartial'] as bool?, // ADDED
       consumedAt: parsedConsumedAt, // ADDED
+      kbzhuCalories: (json['kbzhu_calories'] as num?)?.toDouble(),
+      kbzhuProtein:  (json['kbzhu_protein']  as num?)?.toDouble(),
+      kbzhuFat:      (json['kbzhu_fat']      as num?)?.toDouble(),
+      kbzhuCarbs:    (json['kbzhu_carbs']    as num?)?.toDouble(),
+      kbzhuServings: (json['kbzhu_servings'] as num?)?.toInt(),
     );
   }
 
@@ -145,6 +170,11 @@ class Recipe {
         'tags': tags,
         'canCookPartial': canCookPartial, // ADDED
         'consumedAt': consumedAt?.toIso8601String(), // ADDED
+        'kbzhu_calories': kbzhuCalories,
+        'kbzhu_protein':  kbzhuProtein,
+        'kbzhu_fat':      kbzhuFat,
+        'kbzhu_carbs':    kbzhuCarbs,
+        'kbzhu_servings': kbzhuServings,
       };
 
   Recipe copyWith({

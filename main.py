@@ -28,6 +28,8 @@ from core.services.notification_service import NotificationService
 from core.services.consumption_service import ConsumptionService
 from core.services.product_service import ProductService
 from core.services.purchase_service import PurchaseService
+from core.services.kbzhu_service import populate_kbzhu
+from core.services.embedding_service import embedding_service
 from core.utils.auth import verify_password, create_access_token, create_refresh_token, verify_jwt_token, verify_refresh_token, oauth2_scheme, get_current_user
 from core.models.user import UserSettings
 from core.services.recipe_service import RecipeService
@@ -38,6 +40,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from core.utils.display_units import smart_display_quantity  # FIX: Умная конвертация единиц
 import traceback
+import uuid
+from datetime import datetime
 
 # Добавляем корень проекта в sys.path
 BASE_DIR = Path(__file__).resolve().parent
@@ -56,13 +60,51 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+def _run_db_migrations():
+    """Добавляет новые колонки в существующую БД без потери данных."""
+    import sqlite3
+    db_path = BASE_DIR / "kitchen.db"
+    if not db_path.exists():
+        return  # Новая БД — init_db() создаст всё
+    conn = sqlite3.connect(str(db_path))
+    cur = conn.cursor()
+    cur.execute("PRAGMA table_info(recipes)")
+    existing = {row[1] for row in cur.fetchall()}
+    new_cols = [
+        ("kbzhu_calories", "REAL"),
+        ("kbzhu_protein",  "REAL"),
+        ("kbzhu_fat",      "REAL"),
+        ("kbzhu_carbs",    "REAL"),
+        ("kbzhu_servings", "INTEGER"),
+        ("embedding",      "TEXT"),
+    ]
+    for col, typ in new_cols:
+        if col not in existing:
+            cur.execute(f"ALTER TABLE recipes ADD COLUMN {col} {typ}")
+            logger.info(f"[MIGRATION] Added column recipes.{col}")
+    conn.commit()
+    conn.close()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting application")
 
+    # DB migrations (safe ALTER TABLE)
+    _run_db_migrations()
+
     # Initialize database tables
     init_db()
     logger.info("Database initialized via SQLAlchemy")
+
+    # TF-IDF embeddings — обучаем на всех рецептах
+    try:
+        from core.db.database import SessionLocal
+        with SessionLocal() as db:
+            embedding_service.fit(db)
+        logger.info("[EMBEDDING] TF-IDF embedding service ready")
+    except Exception as e:
+        logger.warning(f"[EMBEDDING] Failed to fit embeddings: {e}")
 
     # Event handlers
     from core.utils.event_handlers import register_event_handlers
@@ -807,6 +849,66 @@ async def reconcile_inventory(products: List[ProductInput], user: User = Depends
         "message": message
     }
 
+class SetRemainingItem(BaseModel):
+    name: str
+    quantity_grams: float
+
+@app.post("/inventory/set_remaining")
+async def set_remaining_inventory(
+    items: List[SetRemainingItem],
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Устанавливает (перезаписывает) остатки продуктов после готовки.
+    В отличие от /inventory/reconcile (который добавляет), этот endpoint УСТАНАВЛИВАЕТ значение.
+    Используется из экрана завершения готовки (простой режим).
+    """
+    updated = []
+    deleted = []
+    for item in items:
+        normalized = item.name.lower().strip()
+        product = db.query(Product).filter(
+            Product.user_id == user.id,
+            Product.normalized_name == normalized
+        ).first()
+        if not product:
+            # Fallback: поиск по имени (без нормализации)
+            product = db.query(Product).filter(
+                Product.user_id == user.id,
+                Product.name.ilike(f"%{item.name}%")
+            ).first()
+        if product:
+            if item.quantity_grams <= 0:
+                # Удаляем продукт — нулевые значения засоряют инвентарь
+                # (показывают "частично", хотя продукта нет)
+                db.delete(product)
+                deleted.append(product.normalized_name or product.name)
+            else:
+                product.quantity_grams = item.quantity_grams
+                product.last_updated = datetime.utcnow()
+                updated.append(product.normalized_name or product.name)
+        elif item.quantity_grams > 0:
+            # Продукт не найден, но пользователь указал остаток > 0.
+            # Такое бывает когда confirm_cooked(success=true) уже удалил продукт
+            # (qty стало 0), но пользователь сказал что что-то всё же осталось.
+            # Воссоздаём продукт с указанным остатком.
+            new_product = Product(
+                id=str(uuid.uuid4()),
+                name=normalized,
+                normalized_name=normalized,
+                quantity_grams=item.quantity_grams,
+                zone="unassigned",
+                user_id=user.id,
+                last_updated=datetime.utcnow(),
+            )
+            db.add(new_product)
+            updated.append(normalized)
+            logger.info(f"[SET_REMAINING] Re-created product '{normalized}' with {item.quantity_grams}g (was deleted by confirm_cooked)")
+    db.commit()
+    logger.info(f"Set remaining for user {user.id}: {len(updated)} updated, {len(deleted)} deleted / {len(items)} total")
+    return {"status": "ok", "updated": updated, "deleted": deleted, "total": len(items)}
+
 @app.post("/inventory/from_receipt")
 async def upload_receipt(file: UploadFile = File(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """
@@ -1388,6 +1490,92 @@ async def log_metrics(
         "status": "success",
         "message": "Metric logged"
     }
+
+
+# ─────────────────────────────────────────────
+# КБЖУ — batch populate (admin endpoint)
+# ─────────────────────────────────────────────
+class KbzhuPopulateRequest(BaseModel):
+    limit: int = 0          # 0 = все рецепты
+    overwrite: bool = False # True = перезаписывать уже заполненные
+
+@app.post("/admin/recipes/populate_kbzhu")
+async def admin_populate_kbzhu(
+    req: KbzhuPopulateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Batch-заполнение КБЖУ через OpenRouter/Gemini для всех рецептов.
+    Работает в фоне — вернёт статус задачи.
+    """
+    result = await populate_kbzhu(db, limit=req.limit, overwrite=req.overwrite)
+    # Обновляем embeddings после заполнения КБЖУ
+    try:
+        embedding_service.fit(db)
+    except Exception as e:
+        logger.warning(f"[EMBEDDING] Re-fit failed after kbzhu: {e}")
+    return result
+
+
+@app.get("/recipes/{recipe_id}/kbzhu")
+async def get_recipe_kbzhu(
+    recipe_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Возвращает КБЖУ конкретного рецепта (на порцию и на всё блюдо)."""
+    from core.db.recipe_model import Recipe as RecipeDB
+    recipe = db.query(RecipeDB).filter(RecipeDB.id == recipe_id).first()
+    if not recipe:
+        raise HTTPException(status_code=404, detail="Recipe not found")
+
+    servings = recipe.kbzhu_servings or 4
+    return {
+        "recipe_id": recipe_id,
+        "title": recipe.title,
+        "servings": servings,
+        "per_serving": {
+            "calories": round(recipe.kbzhu_calories / servings, 1) if recipe.kbzhu_calories else None,
+            "protein":  round(recipe.kbzhu_protein  / servings, 1) if recipe.kbzhu_protein  else None,
+            "fat":      round(recipe.kbzhu_fat       / servings, 1) if recipe.kbzhu_fat      else None,
+            "carbs":    round(recipe.kbzhu_carbs     / servings, 1) if recipe.kbzhu_carbs    else None,
+        },
+        "total": {
+            "calories": recipe.kbzhu_calories,
+            "protein":  recipe.kbzhu_protein,
+            "fat":      recipe.kbzhu_fat,
+            "carbs":    recipe.kbzhu_carbs,
+        }
+    }
+
+
+@app.get("/recipes/{recipe_id}/similar")
+async def get_similar_recipes(
+    recipe_id: str,
+    limit: int = 5,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Похожие рецепты по TF-IDF эмбеддингам."""
+    similar = embedding_service.get_similar_recipes(recipe_id, top_n=limit)
+    if not similar:
+        return []
+
+    from core.db.recipe_model import Recipe as RecipeDB
+    result = []
+    for item in similar:
+        r = db.query(RecipeDB).filter(RecipeDB.id == item["recipe_id"]).first()
+        if r:
+            result.append({
+                "id": r.id,
+                "title": r.title,
+                "image_url": r.image_url,
+                "cooktime": r.cooktime,
+                "similarity": round(item["similarity"], 3),
+                "kbzhu_calories": r.kbzhu_calories,
+            })
+    return result
 
 
 # IMPORTANT: Include routers AFTER all endpoint definitions

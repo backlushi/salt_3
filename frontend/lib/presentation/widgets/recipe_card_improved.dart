@@ -7,7 +7,7 @@ import 'package:salt_on_kitchen/core/providers/dio_provider.dart';
 class RecipeCardImproved extends ConsumerWidget {
   final Recipe recipe;
   final VoidCallback? onTap;
-  final bool isFavorite; // Добавлено для состояния
+  final bool isFavorite;
 
   const RecipeCardImproved({
     super.key,
@@ -18,14 +18,16 @@ class RecipeCardImproved extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final primary = Theme.of(context).colorScheme.primary;
+
     return Card(
       margin: const EdgeInsets.only(right: 16, bottom: 8),
       elevation: 3,
-      shadowColor: Colors.teal.withValues(alpha: 0.2),
+      shadowColor: primary.withValues(alpha: 0.18),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: SizedBox(
         width: 200,
-        height: 260, // Фиксированная высота для предотвращения RenderFlex overflow
+        height: recipe.hasKbzhu ? 295 : 260,
         child: GestureDetector(
           onTap: onTap,
           child: Stack(
@@ -49,14 +51,16 @@ class RecipeCardImproved extends ConsumerWidget {
                         height: 140,
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            colors: [Colors.teal.shade300, Colors.teal.shade600],
+                            colors: [
+                              const Color(0xFFE8642C).withValues(alpha: 0.7),
+                              const Color(0xFFE8642C),
+                            ],
                           ),
                         ),
                         child: const Icon(Icons.restaurant_rounded, size: 50, color: Colors.white70),
                       ),
                     ),
                   ),
-                  // Используем Expanded чтобы занять оставшееся пространство
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.all(10),
@@ -70,16 +74,41 @@ class RecipeCardImproved extends ConsumerWidget {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
+
+                          // КБЖУ строка (калории на порцию)
+                          if (recipe.hasKbzhu) ...[
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                Icon(Icons.local_fire_department_rounded,
+                                    size: 13, color: primary),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${recipe.caloriesPerServing?.toStringAsFixed(0) ?? "—"} ккал/порц.',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+
                           const Spacer(),
                           ElevatedButton(
                             onPressed: recipe.canCook ? onTap : null,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: recipe.canCook ? Colors.teal : Colors.grey,
+                              backgroundColor: recipe.canCook ? primary : Colors.grey[400],
+                              foregroundColor: Colors.white,
                               minimumSize: const Size(double.infinity, 32),
                               padding: const EdgeInsets.symmetric(vertical: 6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                             ),
                             child: Text(
-                              recipe.canCook ? 'Сделать' : 'Недостающие',
+                              recipe.canCook ? 'Готовить' : 'Недостающие',
                               style: const TextStyle(fontSize: 11),
                             ),
                           ),
@@ -89,7 +118,7 @@ class RecipeCardImproved extends ConsumerWidget {
                   ),
                 ],
               ),
-              // Звёздочка избранного в правом верхнем углу
+              // Звёздочка избранного
               Positioned(
                 top: 8,
                 right: 8,
@@ -102,7 +131,6 @@ class RecipeCardImproved extends ConsumerWidget {
                   onPressed: () async {
                     final apiService = ref.read(apiServiceProvider);
                     await apiService.toggleFavorite(recipe.id, !isFavorite);
-                    // TODO: Обновить UI после добавления в избранное (через setState или провайдер)
                   },
                 ),
               ),

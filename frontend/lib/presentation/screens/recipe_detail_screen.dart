@@ -377,7 +377,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text('Чек считан! Сумма: $sum руб., дата: $date'),
-                                backgroundColor: Colors.green,
+                                backgroundColor: Theme.of(context).colorScheme.primary,
                               ),
                             );
                           },
@@ -820,7 +820,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Text('Готово! Рецепт добавлен в историю'),
-          backgroundColor: Colors.green,
+          backgroundColor: Theme.of(context).colorScheme.primary,
           duration: const Duration(seconds: 5),
           action: SnackBarAction(
             label: 'ОТМЕНИТЬ',
@@ -998,6 +998,12 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
 
                 const SizedBox(height: 20),
 
+                // КБЖУ карточка
+                if (recipe.hasKbzhu) ...[
+                  _KbzhuCard(recipe: recipe),
+                  const SizedBox(height: 20),
+                ],
+
                 // Описание
                 if (recipe.description != null) ...[
                   Text(
@@ -1037,10 +1043,10 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           side: BorderSide(
-                            color: isSelected ? Colors.green : Colors.teal,
+                            color: isSelected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.primary,
                             width: isSelected ? 2.0 : 1.5,
                           ),
-                          backgroundColor: isSelected ? Colors.green.withValues(alpha: 0.1) : null,
+                          backgroundColor: isSelected ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1) : null,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                       );
@@ -1230,7 +1236,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
           LinearProgressIndicator(
             value: (_currentStepIndex + 1) / steps.length,
             backgroundColor: Colors.grey[200],
-            color: Colors.teal,
+            color: Theme.of(context).colorScheme.primary,
           ),
 
           // Свайпаемые карточки шагов
@@ -1347,7 +1353,7 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
                           icon: const Icon(Icons.check, size: 18),
                           label: const Text('Завершить', style: TextStyle(fontSize: 14)),
                           style: FilledButton.styleFrom(
-                            backgroundColor: Colors.green,
+                            backgroundColor: Theme.of(context).colorScheme.primary,
                           ),
                         ),
                 ),
@@ -1377,6 +1383,92 @@ class _RecipeDetailScreenState extends ConsumerState<RecipeDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ──────────────────────────────────────────────────────────────
+// КБЖУ карточка
+// ──────────────────────────────────────────────────────────────
+class _KbzhuCard extends StatelessWidget {
+  final Recipe recipe;
+  const _KbzhuCard({required this.recipe});
+
+  @override
+  Widget build(BuildContext context) {
+    final servings = recipe.kbzhuServings ?? 4;
+    final primary = Theme.of(context).colorScheme.primary;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: primary.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.local_fire_department_rounded, size: 18, color: primary),
+              const SizedBox(width: 6),
+              Text(
+                'КБЖУ на порцию ($servings порции)',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _KbzhuItem('Калории', recipe.caloriesPerServing, 'ккал', primary),
+              _KbzhuItem('Белки',   recipe.proteinPerServing,  'г',    const Color(0xFF2563EB)),
+              _KbzhuItem('Жиры',    recipe.fatPerServing,      'г',    const Color(0xFFD97706)),
+              _KbzhuItem('Углев.',  recipe.carbsPerServing,    'г',    const Color(0xFF16A34A)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KbzhuItem extends StatelessWidget {
+  final String label;
+  final double? value;
+  final String unit;
+  final Color color;
+
+  const _KbzhuItem(this.label, this.value, this.unit, this.color);
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Text(
+          value != null ? '${value!.toStringAsFixed(0)}' : '—',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+        Text(
+          unit,
+          style: TextStyle(fontSize: 11, color: color.withValues(alpha: 0.8)),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(fontSize: 11, color: Colors.grey[600]),
+        ),
+      ],
     );
   }
 }

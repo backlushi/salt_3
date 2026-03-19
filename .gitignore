@@ -161,3 +161,7 @@ units_analysis_output.txt
 # Duplicate tests
 unit_test/
 
+
+# APK releases
+releases/
+*.apk

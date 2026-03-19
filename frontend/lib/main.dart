@@ -87,11 +87,11 @@ class MyApp extends ConsumerWidget {
       themeMode: ThemeMode.system,
       theme: ShadThemeData(
         brightness: Brightness.light,
-        colorScheme: const ShadGreenColorScheme.light(),
+        colorScheme: const ShadZincColorScheme.light(),
       ),
       darkTheme: ShadThemeData(
         brightness: Brightness.dark,
-        colorScheme: const ShadGreenColorScheme.dark(),
+        colorScheme: const ShadZincColorScheme.dark(),
       ),
       appBuilder: (context) {
         return MaterialApp.router(
@@ -108,14 +108,15 @@ class MyApp extends ConsumerWidget {
           ],
           theme: ThemeData(
             colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF0D9488),
+              // Тёплый терракот — аппетитный, кухонный
+              seedColor: const Color(0xFFE8642C),
               brightness: Brightness.light,
             ),
             useMaterial3: true,
           ),
           darkTheme: ThemeData(
             colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF0D9488),
+              seedColor: const Color(0xFFE8642C),
               brightness: Brightness.dark,
             ),
             useMaterial3: true,

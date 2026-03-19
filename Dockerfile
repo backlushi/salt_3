@@ -20,5 +20,5 @@ COPY . .
 # Expose port
 EXPOSE 8000
 
-# Run migrations and start server
-CMD ["sh", "-c", "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000"]
+# Run server (migrations run automatically in lifespan via _run_db_migrations + init_db)
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

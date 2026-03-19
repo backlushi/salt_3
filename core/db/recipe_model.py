@@ -18,6 +18,16 @@ class Recipe(Base):
     is_dessert = Column(Boolean, default=False)  # NEW: Флаг десерта для быстрого поиска
     meal_type = Column(String, nullable=True)  # breakfast, lunch, dinner, dessert, any
 
+    # КБЖУ (на порцию)
+    kbzhu_calories = Column(Float, nullable=True)   # ккал
+    kbzhu_protein  = Column(Float, nullable=True)   # г белков
+    kbzhu_fat      = Column(Float, nullable=True)   # г жиров
+    kbzhu_carbs    = Column(Float, nullable=True)   # г углеводов
+    kbzhu_servings = Column(Integer, nullable=True, default=4)
+
+    # Embedding (TF-IDF вектор как JSON, обновляется при старте сервера)
+    embedding = Column(Text, nullable=True)
+
     # Связи
     ingredients = relationship("RecipeIngredient", back_populates="recipe", cascade="all, delete-orphan")
     shopping_lists = relationship("UserShoppingList", back_populates="recipe", cascade="all, delete-orphan")

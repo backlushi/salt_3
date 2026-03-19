@@ -1,7 +1,7 @@
 # core/services/recipe_service.py
-# РАДИКАЛЬНО ПЕРЕПИСАНО: Merged inventory + Fallback рецепты + Hierarchical matching
+# РАДИКАЛЬНО ПЕРЕПИСАНО: Merged inventory + Fallback рецепты + Hierarchical matching + Embeddings
 from sqlalchemy.orm import Session
-from typing import List, Dict
+from typing import List, Dict, Optional
 from fuzzywuzzy import fuzz
 import logging
 
@@ -82,6 +82,36 @@ def enrich_ingredient_display(ing_dict: dict) -> dict:
         )
 
     return ing_dict
+
+
+def _calc_score(available: list, partial_available: list, total_ingredients: int, n_products: int) -> float:
+    """
+    Улучшенный scoring: 40% покрытие рецепта + 60% утилизация продуктов пользователя.
+
+    Логика: рецепт, который использует БОЛЬШЕ продуктов из инвентаря пользователя,
+    ранжируется выше — даже если он покрывает рецепт не на 100%.
+
+    Пример:
+        Пользователь имеет: помидоры, оливки, фета, масло, салат (5 продуктов)
+        Греческий салат (8 ингр., 4 совпадения):
+            recipe_coverage = 4/8 = 0.50
+            user_coverage   = 4/5 = 0.80
+            score = 0.50*0.4 + 0.80*0.6 = 0.68
+        Брускетта (2 ингр., 2 совпадения):
+            recipe_coverage = 2/2 = 1.00
+            user_coverage   = 2/5 = 0.40
+            score = 1.00*0.4 + 0.40*0.6 = 0.64
+        → Греческий салат ранжируется выше ✓
+    """
+    if total_ingredients == 0:
+        return 0.0
+
+    matched = len(available) + len(partial_available) * 0.5
+    recipe_coverage = matched / total_ingredients
+    user_coverage = matched / max(n_products, 1) if n_products > 0 else 0.0
+
+    return recipe_coverage * 0.4 + user_coverage * 0.6
+
 
 class RecipeService:
     def __init__(self, recipe_repo: RecipeRepository, product_repo: ProductRepository, purchase_repo: PurchaseRepository):
@@ -340,14 +370,9 @@ class RecipeService:
                 if not matched and not partial_matched:
                     missing.append(enrich_ingredient_display(ing.model_dump()))
 
-            # Score calculation
+            # Score calculation (improved: 40% recipe coverage + 60% user utilization)
             total_ingredients = len(recipe.ingredients)
-            if total_ingredients > 0:
-                full_score = len(available) / total_ingredients
-                partial_score = len(partial_available) / total_ingredients * 0.5
-                score = full_score + partial_score
-            else:
-                score = 0
+            score = _calc_score(available, partial_available, total_ingredients, len(products))
 
             can_cook = len(missing) == 0
             can_cook_partial = len(missing) == 0 or (len(partial_available) > 0 and len(missing) < total_ingredients * 0.3)
@@ -510,14 +535,9 @@ class RecipeService:
                 if not matched and not partial_matched:
                     missing.append(enrich_ingredient_display(ing.model_dump()))
 
-            # Подсчет score с учетом partial
+            # Подсчет score (улучшенный: 40% покрытие рецепта + 60% утилизация продуктов)
             total_ingredients = len(recipe.ingredients)
-            if total_ingredients > 0:
-                full_score = len(available) / total_ingredients
-                partial_score = len(partial_available) / total_ingredients * 0.5  # Partial = 50% веса
-                score = full_score + partial_score
-            else:
-                score = 0
+            score = _calc_score(available, partial_available, total_ingredients, len(products))
 
             can_cook = len(missing) == 0
             can_cook_partial = len(missing) == 0 or (len(partial_available) > 0 and len(missing) < total_ingredients * 0.3)  # <= 30% missing
@@ -532,7 +552,25 @@ class RecipeService:
                 "canCookPartial": can_cook_partial
             })
 
-        scored_recipes.sort(key=lambda x: x["score"], reverse=True)
+        # --- Hybrid scoring: ingredient-matching + TF-IDF embeddings ---
+        from core.services.embedding_service import embedding_service
+        pool_ids = [r["recipe"].id for r in scored_recipes]
+        emb_rankings = {
+            item["recipe_id"]: item["embedding_score"]
+            for item in embedding_service.rank_recipes(
+                [p.model_dump() for p in products],
+                top_n=len(pool_ids),
+                recipe_ids_pool=pool_ids,
+            )
+        }
+
+        # Финальный score = 70% ingredient-match + 30% embedding similarity
+        for r in scored_recipes:
+            ing_score = r["score"]
+            emb_score = emb_rankings.get(r["recipe"].id, 0.0)
+            r["final_score"] = ing_score * 0.7 + emb_score * 0.3
+
+        scored_recipes.sort(key=lambda x: x["final_score"], reverse=True)
 
         results = []
         for r in scored_recipes[:limit]:
@@ -546,6 +584,12 @@ class RecipeService:
             recipe_dict['missing'] = r["missing"]
             recipe_dict['canCook'] = r["canCook"]
             recipe_dict['canCookPartial'] = r["canCookPartial"]
+            # КБЖУ
+            recipe_dict['kbzhu_calories'] = r["recipe"].kbzhu_calories
+            recipe_dict['kbzhu_protein']  = r["recipe"].kbzhu_protein
+            recipe_dict['kbzhu_fat']      = r["recipe"].kbzhu_fat
+            recipe_dict['kbzhu_carbs']    = r["recipe"].kbzhu_carbs
+            recipe_dict['kbzhu_servings'] = r["recipe"].kbzhu_servings
             results.append(recipe_dict)
 
         return results
@@ -1009,13 +1053,9 @@ class RecipeService:
                     if not matched and not partial_matched:
                         missing.append(enrich_ingredient_display(ing.model_dump()))
 
+                # Score (улучшенный: 40% покрытие рецепта + 60% утилизация продуктов)
                 total_ingredients = len(recipe.ingredients)
-                if total_ingredients > 0:
-                    full_score = len(available) / total_ingredients
-                    partial_score = len(partial_available) / total_ingredients * 0.5
-                    score = full_score + partial_score
-                else:
-                    score = 0
+                score = _calc_score(available, partial_available, total_ingredients, len(products))
 
                 can_cook = len(missing) == 0
                 can_cook_partial = len(missing) == 0 or (len(partial_available) > 0 and len(missing) < total_ingredients * 0.3)
